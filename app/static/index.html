@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="page_title">Tiny Vanya · Аудиокниги</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Tiny Vanya <span data-i18n="title_suffix">Аудиокниги</span></h1>
+      <p class="sub" data-i18n="subtitle">Локальная озвучка книг · ONNX на CPU · два голоса · главы в MP3</p>
+    </div>
+    <div class="header-right">
+      <div id="engine-pill" class="pill off">…</div>
+      <button id="btn_lang" class="lang" title="Switch language">EN</button>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2 data-i18n="sec_folders">1. Папки</h2>
+    <div class="grid two">
+      <div class="field">
+        <label data-i18n="input_dir">Входная папка (.txt, .fb2, .fb2.zip)</label>
+        <div class="row">
+          <input id="input_dir" type="text" spellcheck="false">
+          <button class="ghost" data-pick="input_dir" data-i18n="browse">Выбрать…</button>
+        </div>
+      </div>
+      <div class="field">
+        <label data-i18n="output_dir">Выходная папка</label>
+        <div class="row">
+          <input id="output_dir" type="text" spellcheck="false">
+          <button class="ghost" data-pick="output_dir" data-i18n="browse">Выбрать…</button>
+        </div>
+      </div>
+    </div>
+    <div class="row top-gap">
+      <button id="btn_preview" class="secondary" data-i18n="preview">Предпросмотр глав</button>
+      <span id="preview_hint" class="hint" data-i18n="preview_hint">Главы → куски по абзацам → один MP3 на главу</span>
+    </div>
+    <div id="preview" class="preview"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="sec_voice">2. Голос и модель</h2>
+    <div class="grid two">
+      <div class="field">
+        <label data-i18n="voice_label">Голос</label>
+        <select id="voice"></select>
+      </div>
+      <div class="field">
+        <label><span data-i18n="threads">Потоки CPU</span> <b id="threads_v"></b></label>
+        <input id="threads" type="range" min="1" max="16" step="1">
+      </div>
+    </div>
+    <div class="field top-gap">
+      <label><span data-i18n="chunk_chars">Кусок, знаков</span> <b id="chunk_chars_v"></b></label>
+      <input id="chunk_chars" type="range" min="300" max="2000" step="100">
+    </div>
+    <p class="hint" data-i18n="voice_hint">M1 — мужской, F1 — женский. Клонирование голосов не поддерживается; модель сама справляется с длинным текстом, куски нужны для прогресса.</p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="sec_speech">3. Параметры речи</h2>
+    <div class="grid three">
+      <div class="field"><label><span data-i18n="speed">Скорость</span> <b id="speed_v"></b></label><input id="speed" type="range" min="0.5" max="2" step="0.05"></div>
+      <div class="field"><label><span data-i18n="pitch_shift">Сдвиг тона</span> <b id="pitch_shift_v"></b></label><input id="pitch_shift" type="range" min="-0.3" max="0.3" step="0.005"></div>
+      <div class="field"><label><span data-i18n="pitch_range">Размах тона</span> <b id="pitch_range_v"></b></label><input id="pitch_range" type="range" min="0" max="2" step="0.05"></div>
+    </div>
+    <p class="hint" data-i18n="speech_hint">1.0 — скорость как при обучении; −0.173 — на три полутона ниже (звучит чище); размах 1.0 — как предсказано моделью. Ударение правится знаком «+» перед гласным, вопрос — «^» перед словом.</p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="sec_mp3">4. MP3</h2>
+    <div class="grid three">
+      <div class="field"><label data-i18n="mode">Режим</label><select id="mp3_mode"><option value="cbr">CBR</option><option value="vbr">VBR (LAME)</option></select></div>
+      <div class="field"><label data-i18n="cbr_bitrate">Битрейт CBR</label><select id="mp3_kbps"><option>64</option><option>96</option><option selected>128</option><option>160</option><option>192</option></select></div>
+      <div class="field"><label><span data-i18n="vbr_quality">Качество VBR</span> <span class="hint" data-i18n="vbr_hint">(0 — лучшее)</span></label><select id="mp3_vbr_q"><option>0</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></div>
+    </div>
+    <div class="field top-gap">
+      <label data-i18n="skip_existing">Пропускать готовые MP3</label>
+      <select id="skip_existing"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button id="btn_cancel" class="danger secondary" data-i18n="stop">Остановить</button>
+    <button id="btn_reset" class="secondary" data-i18n="reset">Сбросить настройки</button>
+    <button id="btn_exit" class="secondary" data-i18n="exit">Выход</button>
+    <button id="btn_start" class="primary" data-i18n="start">Начать озвучивание</button>
+  </div>
+
+  <section class="card progress-card">
+    <div class="progress-head">
+      <span id="status_text">ожидание</span>
+      <span id="counter">0 / 0</span>
+    </div>
+    <div class="progress"><div id="progress_bar"></div></div>
+    <div class="row top-gap" style="justify-content:space-between">
+      <span id="eta" class="hint"></span>
+      <span id="rtf" class="hint"></span>
+    </div>
+    <div id="current" class="hint"></div>
+    <pre id="log"></pre>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

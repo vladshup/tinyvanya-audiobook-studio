@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+models/
+runtime/
+books_in/
+books_out/
+README.html
+README.old.html
+*.log

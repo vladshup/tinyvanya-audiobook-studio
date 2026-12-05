@@ -1,0 +1,115 @@
+# Tiny Vanya Audiobook Studio
+
+[Русский](README.md) · **English**
+
+A local Windows app that narrates audiobooks with [region23/tiny-vanya](https://huggingface.co/region23/tiny-vanya) using ONNX Runtime on the CPU. Input: `.txt`, `.fb2`, `.fb2.zip`; output: one MP3 per chapter. Your text never leaves the machine, and no GPU is needed.
+
+## Features
+
+- Batch processing of a folder of books (recursive).
+- Chapter splitting (fb2 sections, «Chapter N» / «Глава N» markers), otherwise chunks of 50 KB.
+- Each chapter is additionally split into paragraph/sentence chunks (~900 chars) for progress and ETA only. Output is still **one MP3 per chapter**.
+- Two fixed voices: `M1` (male) and `F1` (female). No voice cloning in this model.
+- Speed, pitch shift and pitch range controls; configurable CPU thread count.
+- MP3 CBR 64–192 kbps or VBR LAME.
+- Book preview, ETA, RTF, browser-saved settings; a proper Exit button.
+- RU/EN interface switch in the top-right corner; Russian by default.
+
+## Requirements
+
+| Component | Minimum | Recommended |
+|---|---|---|
+| OS | Windows 10 64-bit | Windows 11 64-bit |
+| GPU | none | — |
+| RAM | 8 GB | 16 GB |
+| Disk | ~1 GB free (models + FFmpeg + MP3 output) | SSD |
+| Network | only on first launch (models + FFmpeg download) | — |
+
+The model has 36M parameters, 150 MB per voice, 24 kHz mono, and runs many times faster than real time on 4 CPU threads.
+
+## Quick start (Windows)
+
+1. Build the exe (below) or grab a release build.
+2. On first launch the app **downloads the models** (`m1.onnx`/`m1.json`, `f1.onnx`/`f1.json`, 150 MB each) and FFmpeg into `models\onnx\` and `runtime\ffmpeg\`. Progress is shown in the top-right corner; Start stays disabled until it finishes.
+3. Put your books (`.txt`, `.fb2`, `.fb2.zip`) into `books_in\` next to the exe.
+4. Open `http://127.0.0.1:8765` (usually opens automatically), choose input/output folders and a voice, then press Start.
+5. MP3s appear in `books_out\`, one subfolder per book and one file per chapter.
+
+> Advanced users can download the models manually with `tools\fetch_models.ps1` (with SHA256 verification).
+
+## Build from source
+
+Python **3.11–3.14** is required (3.15 is not supported by the package) plus Git — one dependency (`dizione`) is installed from GitHub.
+
+```bat
+python -m pip install -r requirements.txt
+build.bat
+```
+
+`build.bat` produces `dist\TinyVanyaAudiobook.exe` with PyInstaller and embeds the UI.
+
+Run without building:
+
+```bat
+set TINYVANYA_HOME=C:\path\to\data
+python app\server.py
+```
+
+Environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `TINYVANYA_HOME` | where `models/`, `books_in/`, `books_out/` live (defaults to the project/exe folder) |
+| `TINYVANYA_RUNTIME` | where `ffmpeg/ffmpeg.exe` lives (defaults to `<HOME>/runtime`) |
+| `TINYVANYA_FFMPEG` | use system FFmpeg from PATH (disables auto-download) |
+
+## Defaults and why
+
+| Setting | Value | Why |
+|---|---|---|
+| Voice | `M1` | the model's default male voice |
+| Speed | 1.2 | v0.4.12 recommendation: slightly faster than trained sounds more natural |
+| Pitch shift | −0.173 | three semitones down: both voices sound cleaner, less metallic |
+| Pitch range | 1.0 | as predicted; 0 is a flat tone |
+| CPU threads | 4 | a compromise for a typical laptop |
+| Chunk | 900 chars | the model splits long sentences itself; chunks only give useful progress |
+| MP3 | 128 kbps CBR | changeable in the UI (64–192 or VBR) |
+
+## Fixing the reading
+
+Plain text usually needs no markup, but the model understands a few hints:
+
+- **Stress:** `+` before the stressed vowel — `z+amok` vs. `zam+ok`. For 312 common homographs the model picks stress from context.
+- **Yo (ё):** restored automatically in ~84,000 words; where both spellings are real words (`все/всё`), write ё yourself.
+- **Intonation:** follows punctuation; `?` is a question, `!` an exclamation, `,` `—` `:` `…` add pauses.
+- **Question focus:** `^` before the word being asked about: `Ты купил ^хлеб?`.
+- **English:** write it in Latin letters. Acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
+- If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted.
+
+## Quality notes
+
+- Tiny Vanya has no voice cloning — only the two fixed voices.
+- Intonation may jump slightly at chunk borders: that's the trade-off for fine-grained progress.
+- Rare words outside the dictionaries may get the wrong stress; fix them with `+`.
+- Questions rise less at the end than in natural speech; `^` helps.
+
+## Structure
+
+```
+app/                     FastAPI backend + UI
+  server.py              HTTP API, defaults, uvicorn entry point
+  runtime_manager.py     ONNX model and FFmpeg auto-download
+  job_manager.py         job queue, ETA, RTF, chapter splitting
+  tts_client.py          tiny-vanya Speech (ONNX) and FFmpeg
+  book_parser.py         txt/fb2/fb2.zip parser and splitting
+  config.py              paths and defaults
+  static/                index.html, app.js, styles.css
+tools/
+  fetch_models.ps1       manual ONNX download with SHA256 checks
+TinyVanyaAudiobook.spec   PyInstaller config
+build.bat                exe build script
+```
+
+## Licenses
+
+App code is MIT ([LICENSE](LICENSE)). Tiny Vanya: code Apache‑2.0, weights and stress dictionary under [Dialogs OpenRAIL](https://huggingface.co/datasets/langswap/dialogs-ru-emotional-conversations) (commercial use allowed subject to Section 2). eSpeak NG is GPL‑3.0 (external runtime dependency), FFmpeg is LGPL/GPL. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Please don't use the voices to impersonate real people.

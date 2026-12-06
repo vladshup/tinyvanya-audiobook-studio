@@ -10,7 +10,7 @@ import numpy as np
 
 from book_parser import discover, parse_book
 from config import DEFAULTS
-from tts_client import engine, to_mp3, write_wav
+from tts_client import available_providers, engine, to_mp3, write_wav
 
 INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -122,7 +122,10 @@ class JobManager:
         try:
             voice = cfg.get("voice", DEFAULTS["voice"])
             threads = int(cfg.get("threads", DEFAULTS["threads"]))
-            self._log(f"движок: ONNX Runtime (CPU), голос {voice}, потоков {threads}")
+            device = str(cfg.get("device", DEFAULTS["device"])).upper()
+            if device == "GPU" and "CUDAExecutionProvider" not in available_providers():
+                device = "CPU"
+            self._log(f"движок: ONNX Runtime ({device}), голос {voice}, потоков {threads}")
 
             input_dir, output_dir = Path(cfg["input_dir"]), Path(cfg["output_dir"])
             files = discover(input_dir)
@@ -175,6 +178,7 @@ class JobManager:
                                 float(cfg.get("speed", DEFAULTS["speed"])),
                                 float(cfg.get("pitch_shift", DEFAULTS["pitch_shift"])),
                                 float(cfg.get("pitch_range", DEFAULTS["pitch_range"])),
+                                device=device,
                             )
                         except Exception as e:
                             # Пустые фрагменты (одни знаки препинания) просто пропускаем.

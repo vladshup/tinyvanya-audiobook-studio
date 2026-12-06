@@ -10,6 +10,7 @@ A local Windows app that narrates audiobooks with [region23/tiny-vanya](https://
 - Chapter splitting (fb2 sections, «Chapter N» / «Глава N» markers), otherwise chunks of 50 KB.
 - Each chapter is additionally split into paragraph/sentence chunks (~900 chars) for progress and ETA only. Output is still **one MP3 per chapter**.
 - Two fixed voices: `M1` (male) and `F1` (female). No voice cloning in this model.
+- **CPU / GPU (CUDA)** switch. GPU mode enables `cudnn_conv1d_pad_to_nc1d=1`: without it ONNX Runtime sends 23 one-dimensional convolutions through cuDNN's generic 2D path and is slower than CPU; with it CUDA is many times faster. If CUDA/cuDNN are unavailable, the app falls back to CPU automatically.
 - Speed, pitch shift and pitch range controls; configurable CPU thread count.
 - MP3 CBR 64–192 kbps or VBR LAME.
 - Book preview, ETA, RTF, browser-saved settings; a proper Exit button.
@@ -20,9 +21,9 @@ A local Windows app that narrates audiobooks with [region23/tiny-vanya](https://
 | Component | Minimum | Recommended |
 |---|---|---|
 | OS | Windows 10 64-bit | Windows 11 64-bit |
-| GPU | none | — |
+| GPU | none | NVIDIA with a CUDA 13+ driver for GPU mode (driver 580+) |
 | RAM | 8 GB | 16 GB |
-| Disk | ~1 GB free (models + FFmpeg + MP3 output) | SSD |
+| Disk | ~1.5–2 GB free (exe + models + FFmpeg + MP3 output) | SSD |
 | Network | only on first launch (models + FFmpeg download) | — |
 
 The model has 36M parameters, 150 MB per voice, 24 kHz mono, and runs many times faster than real time on 4 CPU threads.
@@ -39,7 +40,7 @@ The model has 36M parameters, 150 MB per voice, 24 kHz mono, and runs many times
 
 ## Build from source
 
-Python **3.11–3.14** is required (3.15 is not supported by the package) plus Git — one dependency (`dizione`) is installed from GitHub.
+Python **3.11–3.14** is required (3.15 is not supported by the package) plus Git — one dependency (`dizione`) is installed from GitHub. `onnxruntime-gpu[cuda,cudnn]` pulls CUDA 13 and cuDNN 9 as `nvidia-*` pip packages; no separate CUDA toolkit install is needed.
 
 ```bat
 python -m pip install -r requirements.txt
@@ -68,6 +69,7 @@ Environment variables:
 | Setting | Value | Why |
 |---|---|---|
 | Voice | `M1` | the model's default male voice |
+| Device | `CPU` | works everywhere; GPU is opt-in and falls back to CPU if CUDA is missing |
 | Speed | 1.2 | v0.4.12 recommendation: slightly faster than trained sounds more natural |
 | Pitch shift | −0.173 | three semitones down: both voices sound cleaner, less metallic |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
@@ -92,6 +94,7 @@ Plain text usually needs no markup, but the model understands a few hints:
 - Intonation may jump slightly at chunk borders: that's the trade-off for fine-grained progress.
 - Rare words outside the dictionaries may get the wrong stress; fix them with `+`.
 - Questions rise less at the end than in natural speech; `^` helps.
+- On an RTX 3060, GPU mode with `cudnn_conv1d_pad_to_nc1d=1` is an order of magnitude faster than CPU (RTF ~200 vs ~5 reported in the 4PDA thread); without that flag GPU is slower than CPU.
 
 ## Structure
 

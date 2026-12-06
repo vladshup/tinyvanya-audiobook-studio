@@ -1,4 +1,6 @@
-"""Генерация речи через tiny-vanya ONNX (CPU) и конвертация в MP3 через FFmpeg."""
+"""Генерация речи через tiny-vanya ONNX (CPU/GPU) и конвертация в MP3 через FFmpeg."""
+import json
+import os
 import re
 import subprocess
 import threading
@@ -7,9 +9,21 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from config import FFMPEG, VOICE_MODELS
+from config import BUNDLE_DIR, FFMPEG, FROZEN, VOICE_MODELS
+
+# CUDA/cuDNN DLL лежат в корне onefile-бандла — Windows должна их найти.
+if FROZEN:
+    os.environ["PATH"] = str(BUNDLE_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 _QUOTED = re.compile(r"'([^']+)'")
+# Без этого флага ORT гонит 23 одномерные depthwise-свёртки [384,1,7] через
+# общий 2D-путь cuDNN, и CUDA работает медленнее CPU. С флагом — в разы быстрее.
+CUDA_OPTIONS = {
+    "cudnn_conv1d_pad_to_nc1d": "1",
+    # EXHAUSTIVE (по умолчанию) стоит на первом вызове минуты: HEURISTIC даёт
+    # тот же результат без длинного прогрева алгоритмов cuDNN.
+    "cudnn_conv_algo_search": "HEURISTIC",
+}
 
 
 def _is_markup_error(exc: Exception) -> bool:
@@ -33,13 +47,61 @@ def _clean_markup(text: str, exc: Exception) -> tuple[str, str | None]:
     return text.replace("+", ""), None
 
 
+def _make_speech(model: Path, threads: int, device: str):
+    """Speech с выбором ExecutionProvider (в upstream жёстко задан CPU)."""
+    import onnxruntime as ort
+    from tiny_vanya.onnx_infer import Speech as BaseSpeech, _mismatch
+    from tiny_vanya.text import FRONTENDS, frontend_fingerprint, frontend_identity
+
+    class DeviceSpeech(BaseSpeech):
+        def __init__(self, model, threads, device):
+            self.config = json.loads(model.with_suffix(".json").read_text(encoding="utf-8"))
+            self.pronunciations = self.config.get("pronunciations")
+            self.frontend = self.config.get("frontend", FRONTENDS[int(self.pronunciations is not None)])
+            if self.frontend == "espeak":
+                self.frontend = FRONTENDS[int(self.pronunciations is not None)]
+            if self.config["frontend_fingerprint"] != frontend_fingerprint(self.pronunciations, self.frontend):
+                raise ValueError(_mismatch(self.config, frontend_identity(self.pronunciations, self.frontend)))
+
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = threads
+            options.inter_op_num_threads = 1
+            if device == "GPU":
+                # ORT 1.21+: явная предзагрузка CUDA/cuDNN DLL из пакетов nvidia-*.
+                if hasattr(ort, "preload_dlls"):
+                    try:
+                        ort.preload_dlls(directory=str(BUNDLE_DIR) if FROZEN else "")
+                    except Exception:
+                        pass
+                providers = [("CUDAExecutionProvider", CUDA_OPTIONS), "CPUExecutionProvider"]
+            else:
+                providers = ["CPUExecutionProvider"]
+            self.session = ort.InferenceSession(str(model), sess_options=options, providers=providers)
+            if [item.name for item in self.session.get_inputs()] != list(self.config["inputs"]):
+                raise ValueError("expected a matching inference graph exported without --external-noise")
+            self.pitch_control = "pitch_offset" in self.config["inputs"]
+            self.guard_questions = self.pitch_control
+
+    return DeviceSpeech(model, threads=threads, device=device)
+
+
+def available_providers() -> list[str]:
+    """Импорт отложен: сервер стартует даже без onnxruntime."""
+    try:
+        import onnxruntime as ort
+        return list(ort.get_available_providers())
+    except Exception:
+        return []
+
+
 class VoiceEngine:
-    """Держит один загруженный ONNX-граф; Voice меняется только между задачами."""
+    """Держит один загруженный ONNX-граф; голос/устройство меняются между задачами."""
 
     def __init__(self):
         self._speech = None
         self._voice = None
         self._threads = None
+        self._device = None
         self.sample_rate = 24000
         self.last_warning: str | None = None
         self._lock = threading.Lock()
@@ -48,31 +110,41 @@ class VoiceEngine:
     def loaded(self) -> str | None:
         return self._voice if self._speech is not None else None
 
-    def _load(self, voice: str, threads: int):
+    @property
+    def device(self) -> str | None:
+        return self._device
+
+    def _load(self, voice: str, threads: int, device: str):
         onnx, meta = VOICE_MODELS[voice]
         if not onnx.is_file() or not meta.is_file():
             raise RuntimeError(
                 f"нет модели для голоса {voice} ({onnx.name}). "
                 "Дождитесь загрузки моделей или запустите tools\\fetch_models.ps1."
             )
-        if self._speech is None or self._voice != voice or self._threads != threads:
-            # Импорт отложен: сервер стартует даже если пакет tiny-vanya ещё не установлен.
-            from tiny_vanya.onnx_infer import Speech
-
-            self._speech = Speech(onnx, threads=threads)
+        effective, fallback = device, None
+        if device == "GPU" and "CUDAExecutionProvider" not in available_providers():
+            effective = "CPU"
+            fallback = "CUDAExecutionProvider недоступен (нужен onnxruntime-gpu + CUDA/cuDNN), используется CPU"
+        if (self._speech is None or self._voice != voice or self._threads != threads
+                or self._device != effective):
+            self._speech = _make_speech(onnx, threads, effective)
             self._voice = voice
             self._threads = threads
+            self._device = effective
             self.sample_rate = int(self._speech.config.get("sample_rate", 24000))
-        return self._speech
+        return self._speech, effective, fallback
 
     def speak(self, text: str, voice: str, threads: int,
-              speed: float, pitch_shift: float, pitch_range: float) -> np.ndarray:
+              speed: float, pitch_shift: float, pitch_range: float,
+              device: str = "CPU") -> np.ndarray:
         """Возвращает float32-массив; модель сама режет слишком длинные фразы."""
         self.last_warning = None
         warnings = []
         current = text
         with self._lock:
-            speech = self._load(voice, threads)
+            speech, _, fallback = self._load(voice, threads, device)
+            if fallback:
+                warnings.append(fallback)
             # В куске может быть несколько неподдержанных меток: снимаем их
             # по одной и повторяем синтез, пока текст не станет приемлемым.
             for _ in range(12):

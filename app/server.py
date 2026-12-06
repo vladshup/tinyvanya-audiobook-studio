@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from book_parser import discover, parse_book
 from config import BOOKS_IN, BOOKS_OUT, DEFAULTS, ONNX_DIR, ROOT, STATIC_DIR, VOICE_MODELS
 from job_manager import JobManager
-from tts_client import engine
+from tts_client import available_providers, engine
 import runtime_manager
 
 app = FastAPI(title="Tiny Vanya Audiobook Studio")
@@ -25,6 +25,7 @@ class PreviewIn(BaseModel):
 
 class JobIn(BaseModel):
     voice: str = DEFAULTS["voice"]
+    device: str = DEFAULTS["device"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]
@@ -102,10 +103,15 @@ def runtime_status():
 
 @app.get("/api/engine")
 def engine_status():
+    providers = available_providers()
+    cuda = "CUDAExecutionProvider" in providers
     return {
         "running": True,
-        "mode": "ONNX Runtime (CPU)",
+        "mode": "ONNX Runtime",
         "voice": engine.loaded,
+        "device": engine.device or "CPU",
+        "cuda_available": cuda,
+        "providers": providers,
         "sample_rate": engine.sample_rate,
         "models_dir": str(ONNX_DIR),
     }
@@ -124,8 +130,12 @@ def start(body: JobIn):
     onnx, meta = VOICE_MODELS[voice]
     if not onnx.is_file() or not meta.is_file():
         return {"ok": False, "message": f"нет модели {onnx.name} в {ONNX_DIR}"}
+    device = body.device.upper()
+    if device not in ("CPU", "GPU"):
+        return {"ok": False, "message": f"неизвестное устройство: {body.device}"}
     cfg = body.model_dump()
     cfg["voice"] = voice
+    cfg["device"] = device
     ok, msg = manager.start(cfg)
     return {"ok": ok, "message": msg}
 

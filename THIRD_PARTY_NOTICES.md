@@ -28,6 +28,15 @@ Downloaded on first launch into `runtime/ffmpeg/` for MP3 encoding. FFmpeg is
 licensed under **LGPL 2.1+** or **GPL 2+** depending on the build configuration;
 the essentials build from gyan.dev is used here. See <https://ffmpeg.org/legal.html>.
 
+## ONNX Runtime GPU, CUDA and cuDNN
+
+The exe bundles `onnxruntime-gpu` (MIT) with `nvidia-*` pip wheels providing
+CUDA 13 runtime and cuDNN 9. These components are distributed under the
+NVIDIA CUDA Toolkit License and the NVIDIA cuDNN License respectively; see
+<https://docs.nvidia.com/cuda/cuda-toolkit-license/> and
+<https://docs.nvidia.com/deeplearning/cudnn/sdksupport/license/>.
+GPU mode enables the `cudnn_conv1d_pad_to_nc1d=1` execution-provider option.
+
 ## Python runtime dependencies
 
 FastAPI, Uvicorn, Pydantic, Requests, PyInstaller (MIT/BSD/Apache licenses),

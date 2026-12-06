@@ -13,9 +13,9 @@ const I18N = {
     sec_folders: '1. Папки', input_dir: 'Входная папка (.txt, .fb2, .fb2.zip)',
     browse: 'Выбрать…', output_dir: 'Выходная папка',
     preview: 'Предпросмотр глав', preview_hint: 'Главы → куски по абзацам → один MP3 на главу',
-    sec_voice: '2. Голос и модель', voice_label: 'Голос', threads: 'Потоки CPU',
+    sec_voice: '2. Голос и модель', voice_label: 'Голос', device: 'Устройство', threads: 'Потоки CPU',
     chunk_chars: 'Кусок, знаков',
-    voice_hint: 'M1 — мужской, F1 — женский. Клонирование голосов не поддерживается; модель сама справляется с длинным текстом, куски нужны для прогресса.',
+    voice_hint: 'M1 — мужской, F1 — женский. Клонирования нет. GPU (CUDA) работает только с onnxruntime-gpu и библиотеками CUDA/cuDNN; без них приложение само откатится на CPU. Куски нужны только для прогресса.',
     sec_speech: '3. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
     pitch_range: 'Размах тона',
     speech_hint: '1.0 — скорость как при обучении; −0.173 — на три полутона ниже (звучит чище); размах 1.0 — как предсказано моделью. Ударение правится знаком «+» перед гласным, вопрос — «^» перед словом.',
@@ -36,9 +36,9 @@ const I18N = {
     sec_folders: '1. Folders', input_dir: 'Input folder (.txt, .fb2, .fb2.zip)',
     browse: 'Browse…', output_dir: 'Output folder',
     preview: 'Preview chapters', preview_hint: 'Chapters → paragraph chunks → one MP3 per chapter',
-    sec_voice: '2. Model and voice', voice_label: 'Voice', threads: 'CPU threads',
+    sec_voice: '2. Model and voice', voice_label: 'Voice', device: 'Device', threads: 'CPU threads',
     chunk_chars: 'Chunk, chars',
-    voice_hint: 'M1 — male, F1 — female. No voice cloning; the model handles long text itself, chunks are for progress only.',
+    voice_hint: 'M1 — male, F1 — female. No voice cloning. GPU (CUDA) needs onnxruntime-gpu plus CUDA/cuDNN libraries; without them the app falls back to CPU automatically. Chunks are for progress only.',
     sec_speech: '3. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
     pitch_range: 'Pitch range',
     speech_hint: '1.0 is the trained tempo; −0.173 is three semitones lower (cleaner); range 1.0 is as predicted. Put «+» before a stressed vowel and «^» before the word a question is about.',
@@ -127,6 +127,7 @@ function applyDefaults(d) {
 function collect() {
   return {
     voice: $('voice').value,
+    device: $('device').value,
     input_dir: $('input_dir').value.trim(),
     output_dir: $('output_dir').value.trim(),
     threads: Number($('threads').value),
@@ -181,8 +182,11 @@ async function refreshRuntime() {
     }
     const j = await (await fetch('/api/engine')).json();
     const voice = j.voice || $('voice').value;
-    pill.textContent = `${t('engine_label')} ${t('engine_on')} ${voice}`;
+    const device = j.device === 'GPU' ? 'GPU' : 'CPU';
+    pill.textContent = `${t('engine_label')} ${t('engine_on')} ${device} · ${voice}`;
     pill.className = 'pill on';
+    const gpuOption = $('device').options[1];
+    if (gpuOption) gpuOption.textContent = j.cuda_available ? 'GPU (CUDA)' : 'GPU (нет CUDA)';
     $('btn_start').disabled = false;
   } catch (e) {}
 }

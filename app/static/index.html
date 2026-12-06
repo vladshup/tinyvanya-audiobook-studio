@@ -46,10 +46,14 @@
 
   <section class="card">
     <h2 data-i18n="sec_voice">2. Голос и модель</h2>
-    <div class="grid two">
+    <div class="grid three">
       <div class="field">
         <label data-i18n="voice_label">Голос</label>
         <select id="voice"></select>
+      </div>
+      <div class="field">
+        <label data-i18n="device">Устройство</label>
+        <select id="device"><option value="CPU">CPU</option><option value="GPU">GPU (CUDA)</option></select>
       </div>
       <div class="field">
         <label><span data-i18n="threads">Потоки CPU</span> <b id="threads_v"></b></label>
@@ -60,7 +64,7 @@
       <label><span data-i18n="chunk_chars">Кусок, знаков</span> <b id="chunk_chars_v"></b></label>
       <input id="chunk_chars" type="range" min="300" max="2000" step="100">
     </div>
-    <p class="hint" data-i18n="voice_hint">M1 — мужской, F1 — женский. Клонирование голосов не поддерживается; модель сама справляется с длинным текстом, куски нужны для прогресса.</p>
+    <p class="hint" data-i18n="voice_hint">M1 — мужской, F1 — женский. Клонирования нет. GPU (CUDA) работает только с onnxruntime-gpu и библиотеками CUDA/cuDNN; без них приложение само откатится на CPU. Куски нужны только для прогресса.</p>
   </section>
 
   <section class="card">

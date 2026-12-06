@@ -34,6 +34,7 @@ VOICE_MODELS = {
 # Дефолты из модели v0.4.12 (скорость 1.2 и сдвиг тона -3 полутона звучат естественнее).
 DEFAULTS = {
     "voice": "M1",
+    "device": "CPU",
     "threads": 4,
     "speed": 1.2,
     "pitch_shift": -0.173,

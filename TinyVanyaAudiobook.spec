@@ -23,6 +23,18 @@ datas += collect_data_files('espeakng_loader')
 # phonemizer -> segments -> csvw -> rdflib -> language_tags читает свои JSON-таблицы
 for package in ('language_tags', 'csvw', 'segments', 'rdflib', 'babel'):
     datas += collect_data_files(package)
+# CUDA 13 / cuDNN 9 из onnxruntime-gpu[cuda,cudnn]. ORT ищет эти DLL по имени,
+# поэтому кладём их в корень бандла (_MEIPASS добавляется в PATH загрузчиком).
+import site
+from pathlib import Path
+_seen = set()
+for _base in site.getsitepackages():
+    _nv = Path(_base) / 'nvidia'
+    if _nv.is_dir():
+        for _dll in _nv.rglob('*.dll'):
+            if _dll.name not in _seen:
+                _seen.add(_dll.name)
+                datas.append((str(_dll), '.'))
 
 a = Analysis(
     ['app/server.py'],

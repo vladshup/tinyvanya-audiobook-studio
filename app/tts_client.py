@@ -16,6 +16,12 @@ if FROZEN:
     os.environ["PATH"] = str(BUNDLE_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 _QUOTED = re.compile(r"'([^']+)'")
+
+
+def _replace_word(text: str, bare: str, replacement: str) -> str:
+    """Меняет слово, допуская знаки ударения внутри него (ко+е-то, кое-т+о)."""
+    pattern = r"\b" + r"\+?".join(re.escape(ch) for ch in bare) + r"\b"
+    return re.sub(pattern, replacement, text, flags=re.IGNORECASE)
 # Без этого флага ORT гонит 23 одномерные depthwise-свёртки [384,1,7] через
 # общий 2D-путь cuDNN, и CUDA работает медленнее CPU. С флагом — в разы быстрее.
 CUDA_OPTIONS = {
@@ -36,15 +42,26 @@ def _is_markup_error(exc: Exception) -> bool:
     return any(part in msg for part in ("ударение", "дефисное слово", "произношения"))
 
 
-def _clean_markup(text: str, exc: Exception) -> tuple[str, str | None]:
+def _clean_markup(text: str, exc: Exception) -> tuple[str, str]:
     """Снимает неподдержанное ударение с конкретного слова, остальную разметку сохраняет."""
-    match = _QUOTED.search(str(exc))
+    msg = str(exc)
+    match = _QUOTED.search(msg)
     bad = match.group(1) if match else None
+    bare = bad.replace("+", "") if bad else None
+
+    # Модель не знает слова «кое-то/кое-либо» даже без ударений — читаем их
+    # как полные формы «какое-то/какое-либо», которые в словаре есть.
+    if bare and bare.lower().startswith("кое-") and "неподдерживаемое дефисное слово" in msg:
+        replacement = "какое-" + bare[4:]
+        cleaned = _replace_word(text, bare, replacement)
+        if cleaned != text:
+            return cleaned, f"{bad!r} заменено на {replacement!r}"
+
     if bad and "+" in bad:
         cleaned = text.replace(bad, bad.replace("+", ""))
         if cleaned != text:
-            return cleaned, bad
-    return text.replace("+", ""), None
+            return cleaned, f"снято с {bad!r}"
+    return text.replace("+", ""), "снято + со всего куска"
 
 
 def _make_speech(model: Path, threads: int, device: str):
@@ -157,13 +174,10 @@ class VoiceEngine:
                 except Exception as exc:
                     if not _is_markup_error(exc):
                         raise
-                    cleaned, bad = _clean_markup(current, exc)
+                    cleaned, note = _clean_markup(current, exc)
                     if cleaned == current:
                         raise
-                    warnings.append(
-                        f"ударение не принято моделью ({exc}); снято"
-                        + (f" с {bad!r}" if bad else " +")
-                    )
+                    warnings.append(f"ударение не принято моделью ({exc}); {note}")
                     current = cleaned
             raise RuntimeError("слишком много неподдержанных знаков ударения в куске")
 

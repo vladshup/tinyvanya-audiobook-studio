@@ -86,7 +86,7 @@ Plain text usually needs no markup, but the model understands a few hints:
 - **Intonation:** follows punctuation; `?` is a question, `!` an exclamation, `,` `—` `:` `…` add pauses.
 - **Question focus:** `^` before the word being asked about: `Ты купил ^хлеб?`.
 - **English:** write it in Latin letters. Acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
-- If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted.
+- If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted. The words `кое-то` / `кое-либо` (including stressed forms like `ко+е-то`) are unknown to the model and are automatically read as `какое-то` / `какое-либо`.
 
 ## Quality notes
 

@@ -142,6 +142,13 @@ function collect() {
   };
 }
 
+async function refreshVersion() {
+  try {
+    const j = await (await fetch('/api/version')).json();
+    $('version').textContent = 'v. ' + j.version;
+  } catch (e) {}
+}
+
 async function pickFolder(target) {
   try {
     const r = await fetch('/api/pick', { method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -235,6 +242,7 @@ async function cancelJob() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  refreshVersion();
   cfg = await (await fetch('/api/defaults')).json();
   applyDefaults(cfg.defaults ? { ...cfg, ...cfg.defaults } : cfg);
   restoreState(loadState());

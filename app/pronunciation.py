@@ -189,10 +189,14 @@ def normalize_chunk_stress(text: str, snapshot: dict[str, str] | None = None) ->
             total = sum(len(item[1]) for item in parsed)
             if total > 1 and all(len(item[1]) <= 1 for item in parsed):
                 # GUI 0.2 ставит здесь пробел (два word spans => пауза между
-                # частями). Мы снимаем только метки, сохраняя дефис: слово
-                # остаётся одной группой, а словарь из dic.txt читает его
-                # одной фонемной последовательностью без токена паузы.
-                return "-".join(_strip_marks(part) for part in parts)
+                # частями). Мы сохраняем дефис и только одно ударение — в первой
+                # размеченной части; остальные метки снимаем. Так пользователь
+                # не теряет выбранное ударение, а модель не падает на
+                # «несколько основных ударений».
+                keep = next((i for i, item in enumerate(parsed) if item[1]), 0)
+                fixed = [part if i == keep else _strip_marks(part)
+                         for i, part in enumerate(parts)]
+                return "-".join(fixed)
             return word
         start, end = int(prefix), len(parts) - int(bool(suffix))
         if end - start != 1:

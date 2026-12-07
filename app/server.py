@@ -7,7 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from book_parser import discover, parse_book
-from config import BOOKS_IN, BOOKS_OUT, DEFAULTS, ONNX_DIR, ROOT, STATIC_DIR, VOICE_MODELS
+from config import (APP_VERSION, BOOKS_IN, BOOKS_OUT, DEFAULTS, ONNX_DIR,
+                    ROOT, STATIC_DIR, VOICE_MODELS)
 from job_manager import JobManager
 from tts_client import available_providers, engine
 import runtime_manager
@@ -53,6 +54,11 @@ def _voice_list() -> list[dict]:
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/version")
+def version():
+    return {"version": APP_VERSION}
 
 
 @app.get("/api/defaults")

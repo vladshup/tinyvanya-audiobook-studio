@@ -221,43 +221,160 @@ def _token_frame_starts(durations: list[int]) -> list[int]:
     return starts
 
 
+_CONSONANT_GROUPS = (
+    frozenset({"b", "p", "bʲ", "pʲ"}),
+    frozenset({"d", "t", "dʲ", "tʲ"}),
+    frozenset({"ɡ", "g", "k", "ɡʲ", "kʲ"}),
+    frozenset({"v", "f", "vʲ", "fʲ"}),
+    frozenset({"z", "s", "zʲ", "sʲ", "ʑ", "ɕ"}),
+    frozenset({"ʒ", "ʃ", "ʐ", "ʂ", "ʒʲ"}),
+    frozenset({"l", "ɭ", "ɭʲ", "lʲ"}),
+    frozenset({"m", "mʲ"}),
+    frozenset({"n", "nʲ"}),
+    frozenset({"r", "rʲ"}),
+    frozenset({"x", "xʲ", "h"}),
+    frozenset({"ts", "tsʲ", "tɕ", "tʃ", "tʃʲ"}),
+    frozenset({"dʒ", "dʒʲ"}),
+    frozenset({"j"}),
+)
+_CONSONANT_GROUP_BY_PHONE = {phone: group for group in _CONSONANT_GROUPS for phone in group}
+
+
+def _phones_compatible(actual, ref, vowel_set) -> bool:
+    """Консервативная совместимость фонем без произвольной подмены согласных."""
+    if actual == ref:
+        return True
+    if actual in vowel_set and ref in vowel_set:
+        return True
+    if actual in vowel_set or ref in vowel_set:
+        return False
+    group = _CONSONANT_GROUP_BY_PHONE.get(ref)
+    if group is not None:
+        return actual in group
+    return actual.rstrip("ʲ") == ref.rstrip("ʲ")
+
+
+def _find_hyphen_boundaries(word_syms, part_syms, vowel_set) -> list[int]:
+    """Однозначные индексы начала правых частей дефисного слова или [] (fail-open)."""
+    if not part_syms or len(part_syms) < 2 or any(not part for part in part_syms):
+        return []
+    concat_ref = tuple(phone for part in part_syms for phone in part)
+    if len(word_syms) == len(concat_ref) and all(
+            _phones_compatible(a, r, vowel_set)
+            for a, r in zip(word_syms, concat_ref)):
+        boundaries, offset = [], 0
+        for part in part_syms[:-1]:
+            offset += len(part)
+            boundaries.append(offset)
+        return boundaries
+    if len(part_syms) == 2:
+        left_ref, right_ref = part_syms
+        v_left_ref = sum(1 for p in left_ref if p in vowel_set)
+        v_right_ref = sum(1 for p in right_ref if p in vowel_set)
+        v_actual = sum(1 for p in word_syms if p in vowel_set)
+        tail_len = len(right_ref)
+        if v_actual == v_left_ref + v_right_ref and 0 < tail_len < len(word_syms):
+            b = len(word_syms) - tail_len
+            if (sum(1 for p in word_syms[:b] if p in vowel_set) == v_left_ref
+                    and all(_phones_compatible(a, r, vowel_set)
+                            for a, r in zip(word_syms[b:], right_ref))):
+                return [b]
+    return []
+
+
+def _align_hyphen_windows(phones, candidates) -> list[tuple]:
+    """[(word_idx, (ws, we), sorted_window_indices), ...] с однозначным выравниванием."""
+    if not candidates or not phones.words:
+        return []
+    from tiny_vanya import text as frontend
+    if any(cand.get("opaque") for cand in candidates):
+        return []
+    vowel_set = getattr(frontend, "BILINGUAL_VOWEL_SET", frontend.VOWEL_SET)
+    n_words = len(phones.words)
+    n_cands = len(candidates)
+    if n_cands > n_words:
+        return []
+
+    def matches_span(cand, span_idx):
+        ws, we = phones.words[span_idx]
+        return (phones.symbols[ws:we] == cand.get("syms")
+                and phones.stress[ws:we] == cand.get("stress")
+                and frontend.SP not in phones.symbols[ws:we])
+
+    assignments = []
+    if n_cands == n_words and all(matches_span(candidates[i], i) for i in range(n_words)):
+        assignments = [(i, i) for i in range(n_words) if candidates[i].get("is_hyphen", True)]
+    else:
+        # Монотонное подпоследовательностное DP: допустимо только однозначное
+        # сопоставление кандидатов со word spans.
+        pref = [[False] * (n_words + 1) for _ in range(n_cands + 1)]
+        for j in range(n_words + 1):
+            pref[0][j] = True
+        for i in range(1, n_cands + 1):
+            cand = candidates[i - 1]
+            for j in range(1, n_words + 1):
+                pref[i][j] = pref[i][j - 1] or (pref[i - 1][j - 1] and matches_span(cand, j - 1))
+        if not pref[n_cands][n_words]:
+            return []
+        suff = [[False] * (n_words + 1) for _ in range(n_cands + 1)]
+        for j in range(n_words + 1):
+            suff[n_cands][j] = True
+        for i in range(n_cands - 1, -1, -1):
+            cand = candidates[i]
+            for j in range(n_words - 1, -1, -1):
+                suff[i][j] = suff[i][j + 1] or (suff[i + 1][j + 1] and matches_span(cand, j))
+        for i, cand in enumerate(candidates):
+            if not cand.get("is_hyphen", True):
+                continue
+            possible = [j for j in range(n_words)
+                        if matches_span(cand, j) and pref[i][j] and suff[i + 1][j + 1]]
+            if len(possible) == 1:
+                assignments.append((i, possible[0]))
+
+    windows = []
+    for cand_idx, matched_idx in assignments:
+        cand = candidates[cand_idx]
+        ws, we = phones.words[matched_idx]
+        boundaries = _find_hyphen_boundaries(phones.symbols[ws:we],
+                                             cand.get("part_syms"), vowel_set)
+        if not boundaries:
+            continue
+        win = set()
+        for b in boundaries:
+            if b > 0:
+                win.add(ws + b - 1)
+            pos = ws + b
+            while pos < we and phones.symbols[pos] not in vowel_set:
+                win.add(pos)
+                pos += 1
+            if pos < we and phones.symbols[pos] in vowel_set:
+                win.add(pos)
+        if win:
+            windows.append((matched_idx, (ws, we), sorted(win)))
+    return windows
+
+
 def _detect_anomalies(phones, durations: list[int], rms: np.ndarray,
                       thresh: float, windows: list[tuple], speed: float) -> dict[int, float]:
+    """Точечные `duration_scale` только для аномальных гласных/сонорных на стыке."""
     from tiny_vanya import text as frontend
-
     vowels = getattr(frontend, "BILINGUAL_VOWEL_SET", frontend.VOWEL_SET)
     eligible = vowels | _SONORANTS
     starts = _token_frame_starts(durations)
     targets = {}
-    for _wi, (ws, we), indices in windows:
-        first = starts[ws]
-        last = starts[we - 1] + int(durations[we - 1])
-        if (last - first) * speed < 20.0:
-            continue
-        # тихие промеры по всему слову: пауза часто лежит на границе двух
-        # фонем, поштучный замер её не видит
-        runs, run = [], 0
-        for frame in range(first, last):
-            if rms[frame] < thresh:
-                run += 1
-            else:
-                if run:
-                    runs.append((frame - run, frame))
-                run = 0
-        if run:
-            runs.append((last - run, last))
-        for lo, hi in runs:
-            if (hi - lo) * speed < 6.0 or lo == first or hi == last:
-                continue  # тишина на краях слова — это границы фразы, не огрех
-            hit = [i for i in indices
-                   if phones.symbols[i] in eligible and int(durations[i]) >= 10
-                   and starts[i] < hi and starts[i] + int(durations[i]) > lo]
-            for idx in hit:
-                dur = int(durations[idx])
-                inside = min(hi, starts[idx] + dur) - max(lo, starts[idx])
-                wanted = max(4.0, dur - inside + 4.0 / speed)
-                scale = max(0.15, min(0.85, wanted / float(dur)))
-                targets[idx] = min(scale, targets.get(idx, 1.0))
+    for _wi, _span, indices in windows:
+        for idx in indices:
+            if phones.symbols[idx] not in eligible:
+                continue
+            dur = int(durations[idx])
+            if dur < 10:
+                continue
+            max_sil = _max_low_rms_run(rms, starts[idx], starts[idx] + dur, thresh)
+            if (dur * speed >= 20.0 and max_sil * speed >= 8.0
+                    and max_sil / float(dur) >= 0.30):
+                target = 12.0 if phones.stress[idx] == 1 else 11.0
+                target_f = max(4.0, target / float(speed))
+                targets[idx] = float(min(0.85, max(0.15, target_f / float(dur))))
     return targets
 
 
@@ -274,6 +391,7 @@ def _valid_durations(raw, count: int) -> list[int]:
 
 def _accept_retry(phones, dur1, wave1, rms1, dur2, wave2, pros2,
                   targets, windows, hop, speed, max_frames, thresh) -> bool:
+    """Строгий gate приёмки 2-го прогона: телеметрия, non-target invariance, регрессии."""
     count = len(phones.ids)
     if count <= 0 or not targets or hop <= 0 or speed <= 0 or max_frames <= 0:
         return False
@@ -282,48 +400,73 @@ def _accept_retry(phones, dur1, wave1, rms1, dur2, wave2, pros2,
     total1, total2 = sum(dur1), sum(dur2)
     if total1 <= 0 or total1 >= max_frames or total2 <= 0 or total2 >= max_frames:
         return False
-    if wave1.shape != (1, total1 * hop) or wave2.shape != (1, total2 * hop):
+    if wave1.shape != (total1 * hop,) or wave2.shape != (total2 * hop,):
         return False
     if not (np.isfinite(wave1).all() and np.isfinite(wave2).all()):
         return False
-    rms2 = _frame_rms(wave2[0], hop)
-    if rms2.shape != (total2,) or not np.isfinite(rms2).all():
+    if rms1.shape != (total1,) or not np.isfinite(rms1).all():
         return False
-    if pros2 is not None and (pros2.ndim != 2 or pros2.shape != (total2, 2)):
+    if pros2 is not None and (pros2.ndim != 2 or pros2.shape != (total2, 2)
+                              or not np.isfinite(pros2).all()):
         return False
     for idx, (d1, d2) in enumerate(zip(dur1, dur2)):
         if idx not in targets and d1 != d2:
             return False
     starts1, starts2 = _token_frame_starts(dur1), _token_frame_starts(dur2)
+    rms2 = _frame_rms(wave2, hop)
+    if rms2.shape != (total2,) or not np.isfinite(rms2).all():
+        return False
     minimum = max(3, int(round(4.0 / speed)))
     for idx in targets:
         d1, d2 = dur1[idx], dur2[idx]
-        # тишина могла лежать на границе фонем, поэтому проверяем её не по
-        # отдельному токену, а окном слова ниже
         if d2 < minimum or d2 >= d1:
             return False
+        s1 = _max_low_rms_run(rms1, starts1[idx], starts1[idx] + d1, thresh)
+        s2 = _max_low_rms_run(rms2, starts2[idx], starts2[idx] + d2, thresh)
+        if s2 >= s1 or s2 * speed > 6.0:
+            return False
     slack = int(round(6.0 / speed))
-    targeted = {(ws, we) for _wi, (ws, we), idxs in windows if any(i in targets for i in idxs)}
+    targeted = [(ws, we) for _wi, (ws, we), idxs in windows
+                if any(i in targets for i in idxs)]
+    targeted_set = set(targeted)
     for ws, we in targeted:
         w1 = _max_low_rms_run(rms1, starts1[ws], starts1[we - 1] + dur1[we - 1], thresh)
         w2 = _max_low_rms_run(rms2, starts2[ws], starts2[we - 1] + dur2[we - 1], thresh)
         if w2 >= w1 or w2 * speed > max(8.0, 0.5 * w1 * speed):
             return False
-        for ws2, we2 in ((max(0, ws - 2), ws + 1), (we - 1, min(count, we + 2))):
-            if ws2 >= we2:
-                continue
-            a = _max_low_rms_run(rms1, starts1[ws2], starts1[we2 - 1] + dur1[we2 - 1], thresh)
-            b = _max_low_rms_run(rms2, starts2[ws2], starts2[we2 - 1] + dur2[we2 - 1], thresh)
-            if b > max(a + 2, slack):
-                return False
-    # прочие слова не должны стать тише
-    for ws, we in phones.words:
-        if (ws, we) in targeted:
-            continue
-        a = _max_low_rms_run(rms1, starts1[ws], starts1[we - 1] + dur1[we - 1], thresh)
-        b = _max_low_rms_run(rms2, starts2[ws], starts2[we - 1] + dur2[we - 1], thresh)
-        if b > max(a + 2, slack):
+        lb0, lb1 = max(0, ws - 2), ws + 1
+        l1 = _max_low_rms_run(rms1, starts1[lb0], starts1[lb1 - 1] + dur1[lb1 - 1], thresh)
+        l2 = _max_low_rms_run(rms2, starts2[lb0], starts2[lb1 - 1] + dur2[lb1 - 1], thresh)
+        if l2 > max(l1 + 2, slack):
             return False
+        rb0, rb1 = we - 1, min(count, we + 2)
+        r1 = _max_low_rms_run(rms1, starts1[rb0], starts1[rb1 - 1] + dur1[rb1 - 1], thresh)
+        r2 = _max_low_rms_run(rms2, starts2[rb0], starts2[rb1 - 1] + dur2[rb1 - 1], thresh)
+        if r2 > max(r1 + 2, slack):
+            return False
+    # полная проверка всех нецелевых слов, нецелевых токенов и межсловных стыков
+    for ws, we in phones.words:
+        if (ws, we) not in targeted_set:
+            w1 = _max_low_rms_run(rms1, starts1[ws], starts1[we - 1] + dur1[we - 1], thresh)
+            w2 = _max_low_rms_run(rms2, starts2[ws], starts2[we - 1] + dur2[we - 1], thresh)
+            if w2 > max(w1 + 2, slack):
+                return False
+        for idx in range(ws, we):
+            if idx in targets:
+                continue
+            t1 = _max_low_rms_run(rms1, starts1[idx], starts1[idx] + dur1[idx], thresh)
+            t2 = _max_low_rms_run(rms2, starts2[idx], starts2[idx] + dur2[idx], thresh)
+            if t2 > max(t1 + 2, slack):
+                return False
+    for wi in range(len(phones.words) - 1):
+        we_a = phones.words[wi][1]
+        ws_b = phones.words[wi + 1][0]
+        b0, b1 = max(0, we_a - 1), min(count, ws_b + 1)
+        if b0 < b1:
+            b1_run = _max_low_rms_run(rms1, starts1[b0], starts1[b1 - 1] + dur1[b1 - 1], thresh)
+            b2_run = _max_low_rms_run(rms2, starts2[b0], starts2[b1 - 1] + dur2[b1 - 1], thresh)
+            if b2_run > max(b1_run + 2, slack):
+                return False
     return True
 
 
@@ -331,7 +474,7 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
                   pitch_shift: float, pitch_range: float):
     """Синтез с `duration_scale`; при неудаче Second Pass остаётся первый."""
     import math
-    from tiny_vanya.intonation import guarded
+    from tiny_vanya.intonation import correction, question_kind
     from tiny_vanya.segments import shorter, utterances
     from tiny_vanya.text import NothingToPronounce, phonemize
     from pronunciation import finish_guard_collection, start_guard_collection
@@ -347,7 +490,7 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
     max_frames = speech.config["max_frames"]
     output = []
 
-    def run_once(phones, scale):
+    def run_once(phones, scale, offset=None):
         feed = {
             "tokens": np.asarray([phones.ids], dtype=np.int64),
             "stress": np.asarray([phones.stress], dtype=np.int64),
@@ -358,7 +501,7 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
             GUARD_INPUT: np.asarray(scale, dtype=np.float32),
         }
         if speech.pitch_control:
-            base = [0.0] * len(phones)
+            base = offset if offset is not None else [0.0] * len(phones)
             feed["pitch_offset"] = np.asarray([[v + pitch_shift for v in base]], dtype=np.float32)
         raw = speech.session.run(None, feed)
         prosody = raw[2] if len(raw) > 2 else None
@@ -366,7 +509,9 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
             prosody = prosody[0]  # ORT отдаёт (1, frames, 2), а не (frames, 2)
         return raw[0], _valid_durations(raw[1], len(phones)), prosody
 
-    def pronounce(piece, collected):
+    def pronounce(piece):
+        # каждое слово — своё событие; сбор сбрасывается на каждом куске,
+        # включая рекурсивные подкуски (как сброс _DICT_LOCAL в GUI)
         start_guard_collection()
         try:
             phones = phonemize(piece, pronunciations=speech.pronunciations,
@@ -374,67 +519,71 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
         except NothingToPronounce:
             return
         finally:
-            detected = finish_guard_collection()
-        collected.extend(detected)
+            candidates = finish_guard_collection()
         if phones.unknown:
             raise ValueError(f"нет фонем в словаре: {', '.join(sorted(set(phones.unknown)))}")
         if len(phones) > limit:
-            # каждому подкуску — свой список collected, иначе длина перестанет
-            # совпадать с phones.words и окна дефисных слов перестанут строиться
             for part in shorter(piece):
-                pronounce(part, [])
+                pronounce(part)
             return
-
-        ones = np.ones((1, len(phones)), dtype=np.float32)
-        audio1, dur1, pros1 = run_once(phones, ones)
+        base_ds = np.ones((1, len(phones)), dtype=np.float32)
+        audio1, dur1, pros1 = run_once(phones, base_ds)
         frames1 = sum(dur1)
         if frames1 >= max_frames:
             for part in shorter(piece):
-                pronounce(part, [])
+                pronounce(part)
             return
         if frames1 < 1 or audio1.shape != (1, frames1 * hop) or not np.isfinite(audio1).all():
             raise RuntimeError("ONNX returned invalid audio")
-
-        current_audio, current_dur = audio1, dur1
-        windows = []
-        if collected and len(collected) == len(phones.words):
-            for wi, is_hyphen in enumerate(collected):
-                if not is_hyphen:
-                    continue
-                ws, we = phones.words[wi]
-                indices = list(range(ws, we))
-                if indices:
-                    windows.append((wi, (ws, we), indices))
-        if windows:
-            rms1 = _frame_rms(audio1[0], hop)
-            thresh = _compute_sil_threshold(rms1, pros1)
-            targets = _detect_anomalies(phones, dur1, rms1, thresh, windows, speed)
-            if targets:
-                scaled = ones.copy()
-                for idx, value in targets.items():
-                    scaled[0, idx] = np.float32(value)
-                try:
-                    audio2, dur2, pros2 = run_once(phones, scaled)
-                    if _accept_retry(phones, dur1, audio1, rms1, dur2, audio2, pros2,
-                                     targets, windows, hop, speed, max_frames, thresh):
-                        current_audio, current_dur = audio2, dur2
-                except Exception:
-                    pass  # безопасный откат на первый проход
-
-        if speech.guard_questions:
-            def with_offset(offset):
-                return run_once(phones, ones if not targets else scaled)
-
+        if pros1 is not None and (pros1.ndim != 2 or pros1.shape != (frames1, 2)
+                                  or not np.isfinite(pros1).all()):
+            raise RuntimeError("ONNX returned invalid prosody")
+        cur_audio, cur_dur, cur_pros, cur_ds = audio1, dur1, pros1, base_ds
+        rms1 = _frame_rms(audio1[0], hop)
+        thresh = _compute_sil_threshold(rms1, pros1)
+        windows = _align_hyphen_windows(phones, candidates)
+        targets = _detect_anomalies(phones, dur1, rms1, thresh, windows, speed)
+        applied = {}
+        if targets:
+            cand_ds = base_ds.copy()
+            for idx, scale in targets.items():
+                cand_ds[0, idx] = np.float32(scale)
             try:
-                audio_p, dur_p, _ = guarded(piece, phones, with_offset)
-                if 1 <= sum(dur_p) < max_frames and audio_p.shape == (1, sum(dur_p) * hop):
-                    current_audio, current_dur = audio_p, dur_p
+                audio2, dur2, pros2 = run_once(phones, cand_ds)
+                if audio2.ndim == 2 and audio2.shape[0] == 1 and _accept_retry(
+                        phones, dur1, audio1[0], rms1, dur2, audio2[0], pros2,
+                        targets, windows, hop, speed, max_frames, thresh):
+                    cur_audio, cur_dur, cur_pros, cur_ds = audio2, dur2, pros2, cand_ds
+                    applied = targets
             except Exception:
-                pass
-        output.append(current_audio[0])
+                pass  # безопасный откат на валидный Pass 1
+        if speech.guard_questions and question_kind(piece) == "yes_no" and cur_pros is not None:
+            offset = correction(phones, cur_dur, cur_pros)
+            if offset is not None:
+                try:
+                    audio_p, dur_p, pros_p = run_once(phones, cur_ds, offset)
+                    frames_p = sum(dur_p)
+                    if (1 <= frames_p < max_frames and audio_p.ndim == 2
+                            and audio_p.shape == (1, frames_p * hop)
+                            and np.isfinite(audio_p).all()):
+                        if not applied:
+                            cur_audio, cur_dur = audio_p, dur_p
+                        elif _accept_retry(phones, dur1, audio1[0], rms1,
+                                           dur_p, audio_p[0], pros_p,
+                                           applied, windows, hop, speed, max_frames, thresh):
+                            cur_audio, cur_dur = audio_p, dur_p
+                except Exception:
+                    pass
+        final_frames = sum(cur_dur)
+        if final_frames >= max_frames:
+            return
+        if final_frames < 1 or cur_audio.shape != (1, final_frames * hop) \
+                or not np.isfinite(cur_audio).all():
+            raise RuntimeError("ONNX returned invalid audio")
+        output.append(cur_audio[0])
 
     for chunk in utterances(text):
-        pronounce(chunk, [])
+        pronounce(chunk)
     if not output:
         raise NothingToPronounce("в тексте нет произносимых слов")
     wave = np.concatenate(output)

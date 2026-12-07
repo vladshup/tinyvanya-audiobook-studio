@@ -72,6 +72,7 @@ Environment variables:
 | Device | `CPU` | works everywhere; GPU is opt-in and falls back to CPU if CUDA is missing |
 | Duration Guard | on | removes abnormal pauses in hyphenated words without changing phonemes |
 | `-то` correction | off | replaces unstressed `t_ʌ` with `t_ə`; `dic.txt` entries take priority |
+| `dic.txt` auto-fill | on | appends unknown hyphenated words to the dictionary before narration; can be turned off |
 | Speed | 1.0 | the trained tempo; judged more natural by listening |
 | Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |

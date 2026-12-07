@@ -29,6 +29,7 @@ class JobIn(BaseModel):
     device: str = DEFAULTS["device"]
     duration_guard: bool = DEFAULTS["duration_guard"]
     particle_to: bool = DEFAULTS["particle_to"]
+    autofill_dict: bool = DEFAULTS["autofill_dict"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]

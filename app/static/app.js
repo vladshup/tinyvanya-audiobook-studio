@@ -19,6 +19,7 @@ const I18N = {
     sec_pauses: '3. Паузы',
     duration_guard: 'Коррекция пауз в дефисных словах (Duration Guard)',
     particle_to: 'Коррекция частицы -то (t_ʌ → t_ə)',
+    autofill_dict: 'Автодополнение словаря dic.txt',
     pauses_hint: 'Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.',
     sec_speech: '4. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
     pitch_range: 'Размах тона',
@@ -46,6 +47,7 @@ const I18N = {
     sec_pauses: '3. Pauses',
     duration_guard: 'Fix pauses in hyphenated words (Duration Guard)',
     particle_to: 'Fix the -то particle (t_ʌ → t_ə)',
+    autofill_dict: 'Auto-fill dic.txt dictionary',
     pauses_hint: 'Duration Guard patches the ONNX graph and removes abnormal pauses without changing phonemes or stress. Enabled by default; -то correction is off by default — dic.txt entries take priority.',
     sec_speech: '4. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
     pitch_range: 'Pitch range',
@@ -91,7 +93,8 @@ function restoreState(saved) {
   for (const [k, v] of Object.entries(saved)) {
     const el = $(k);
     if (!el) continue;
-    if (k === 'skip_existing' || k === 'duration_guard' || k === 'particle_to') { el.value = v ? '1' : '0'; continue; }
+    if (k === 'skip_existing' || k === 'duration_guard' || k === 'particle_to'
+        || k === 'autofill_dict') { el.value = v ? '1' : '0'; continue; }
     if (el.tagName === 'SELECT') {
       if ([...el.options].some(o => o.value === v)) el.value = v;
     } else {
@@ -138,6 +141,7 @@ function collect() {
     device: $('device').value,
     duration_guard: $('duration_guard').value === '1',
     particle_to: $('particle_to').value === '1',
+    autofill_dict: $('autofill_dict').value === '1',
     input_dir: $('input_dir').value.trim(),
     output_dir: $('output_dir').value.trim(),
     threads: Number($('threads').value),

@@ -67,16 +67,43 @@ def set_particle_to(enabled: bool):
 
 
 def start_guard_collection():
-    """Собирать признаки дефисных слов для Duration Guard в текущем потоке."""
+    """Собирать события слов для Duration Guard в текущем потоке (как TV-23)."""
     _DICT_LOCAL.guard_words = []
     _DICT_LOCAL.collect_guard = True
 
 
-def finish_guard_collection() -> list[bool]:
+def finish_guard_collection() -> list[dict]:
     events = list(getattr(_DICT_LOCAL, "guard_words", ()) or ())
     _DICT_LOCAL.guard_words = []
     _DICT_LOCAL.collect_guard = False
     return events
+
+
+def _raw_to_expected_phones(frontend, spelling: str, raw: str):
+    """raw-строку фонем развернуть в (symbols, stress) так же, как `_phonemize_v2`."""
+    soft_nl = getattr(frontend, "_soft_nl", None)
+    if callable(soft_nl):
+        raw = soft_nl(spelling, raw)
+    speakable_map = getattr(frontend, "_SPEAKABLE", {})
+    speakable_fn = getattr(frontend, "_speakable", None)
+    vowel_set = frontend.VOWEL_SET
+    symbols, stress = [], []
+    for raw_word in raw.split():
+        if symbols:
+            symbols.append(frontend.SP)
+            stress.append(0)
+        for phone, mapped, carrier, level in frontend.word_phones(raw_word):
+            if mapped is None and phone in speakable_map:
+                replacement = speakable_map[phone]
+                mapped = replacement
+                carrier = next((i for i, p in enumerate(replacement) if p in vowel_set), 0)
+            if mapped is None:
+                mapped = (frontend.UNK,)
+            elif callable(speakable_fn):
+                mapped, carrier = speakable_fn(mapped, carrier)
+            symbols.extend(mapped)
+            stress.extend(level if i == carrier else 0 for i in range(len(mapped)))
+    return tuple(symbols), tuple(stress)
 
 
 def ensure_dictionary() -> Path:
@@ -251,28 +278,68 @@ def install(snapshot: dict[str, str] | None = None) -> bool:
             _installed = True
             return True
 
-        def _record_guard_word(word, result):
+        def _record_guard_word(word, result, raw_for):
+            """Событие слова для точного выравнивания дефисных стыков (TV-23)."""
             if not getattr(_DICT_LOCAL, "collect_guard", False):
                 return
             events = getattr(_DICT_LOCAL, "guard_words", None)
             if events is None:
                 events = []
                 _DICT_LOCAL.guard_words = events
-            events.append(bool("-" in word and isinstance(result, str)
-                               and len(result.split()) == 1))
+
+            def opaque():
+                events.append({"word": word, "is_hyphen": False, "opaque": True})
+
+            if not isinstance(result, str) or not result.split():
+                opaque()
+                return
+            from tiny_vanya import text as frontend
+            parts = word.split("-")
+            is_hyphen = len(result.split()) == 1 and "-" in word and len(parts) >= 2
+            try:
+                if is_hyphen:
+                    spellings = []
+                    for part in parts:
+                        parsed = _stress_parse(part)
+                        spellings.append(part if parsed is None else parsed[0])
+                    whole_spelling = "-".join(spellings)
+                else:
+                    parsed = _stress_parse(word)
+                    whole_spelling = word if parsed is None else parsed[0]
+                    spellings = None
+                syms, stress = _raw_to_expected_phones(frontend, whole_spelling, result)
+                part_syms = None
+                if is_hyphen and spellings:
+                    collected = []
+                    for sp_part in spellings:
+                        part_raw = raw_for(sp_part)
+                        if not isinstance(part_raw, str) or not part_raw or " " in part_raw:
+                            collected = None
+                            break
+                        p_syms = _raw_to_expected_phones(frontend, sp_part, part_raw)[0]
+                        if not p_syms:
+                            collected = None
+                            break
+                        collected.append(p_syms)
+                    part_syms = tuple(collected) if collected is not None else None
+            except Exception:  # fail-open: сохраняем позицию как opaque
+                opaque()
+                return
+            events.append({"word": word, "is_hyphen": is_hyphen, "syms": syms,
+                           "stress": stress, "part_syms": part_syms, "opaque": False})
 
         def _v2_compound(word, raw, pronunciations, raw_for, *, corpus_labels):
             if not corpus_labels:
                 hit = _dict_lookup(_snapshot, word)
                 if hit is not None:
-                    _record_guard_word(word, hit)
+                    _record_guard_word(word, hit, raw_for)
                     return hit
             result = original(word, raw, pronunciations, raw_for, corpus_labels=corpus_labels)
             if not corpus_labels and isinstance(result, str):
                 last = word.split("-")[-1].replace("+", "").replace("\u0301", "")
                 if _PARTICLE_TO and last == "то" and result.endswith("t_ʌ"):
                     result = result[:-len("t_ʌ")] + "t_ə"
-            _record_guard_word(word, result)
+            _record_guard_word(word, result, raw_for)
             return result
 
         _v2_compound._tv_dict_wrapper = True

@@ -135,13 +135,14 @@ class JobManager:
             books = [(f, parse_book(f)) for f in files]
             # До синтеза пополняем словарь: для постфиксов и двойных слов без
             # готовой фонемной записи модель сама делает лишнюю паузу.
-            words = set()
-            for _, chapters in books:
-                for chapter in chapters:
-                    words |= extract_candidates(chapter["text"])
-            added = autofill_dictionary(words)
-            if added:
-                self._log(f"словарь пополнен: {added} слов(а)")
+            if bool(cfg.get("autofill_dict", DEFAULTS["autofill_dict"])):
+                words = set()
+                for _, chapters in books:
+                    for chapter in chapters:
+                        words |= extract_candidates(chapter["text"])
+                added = autofill_dictionary(words)
+                if added:
+                    self._log(f"словарь пополнен: {added} слов(а)")
             total = sum(len(cs) for _, cs in books)
             chunk_chars = int(cfg.get("chunk_chars") or DEFAULTS["chunk_chars"])
             chunks_total = sum(len(split_for_tts(ch["text"], chunk_chars))

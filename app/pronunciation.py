@@ -3,11 +3,12 @@
 Готовые фонемы для слова возвращаются прямо из `_v2_compound`: фронтенд не
 разбирает дефис на отдельные word spans и не вставляет токены пауз (<sp>).
 """
+import json
 import re
 import threading
 from pathlib import Path
 
-from config import ROOT
+from config import ONNX_DIR, ROOT
 
 DICT_PATH = ROOT / "dic.txt"
 SEPARATOR = "_"
@@ -246,3 +247,110 @@ def install(snapshot: dict[str, str] | None = None) -> bool:
         frontend._v2_compound = _v2_compound
         _installed = True
         return True
+
+
+def extract_candidates(text: str) -> set[str]:
+    """Слова с постфиксом, двойным ударением или приставкой кое-, которых нет в словаре."""
+    found: set[str] = set()
+    for match in _STRESS_WORD.finditer(text):
+        word = match.group()
+        if "-" not in word:
+            continue
+        parts = word.split("-")
+        bare = [_strip_marks(part) for part in parts]
+        marks = sum(len(item[1]) for item in (_stress_parse(p) for p in parts) if item)
+        if (bare[-1] in _STRESS_SUFFIXES or marks > 1 or bare[0] == "кое"
+                or "+" in word or "\u0301" in word):
+            found.add(word)
+    return found
+
+
+def _transcription_units(phonemized) -> str:
+    from tiny_vanya import text as frontend
+
+    service = {frontend.PAD, frontend.BOS, frontend.EOS, frontend.SP}
+    punctuation = set(frontend.PUNCTUATION)
+    units = []
+    for symbol, level in zip(phonemized.symbols, phonemized.stress):
+        if symbol in service or symbol in punctuation:
+            continue
+        units.append(("ˈ" if level == 1 else "ˌ" if level == 2 else "") + symbol)
+    return SEPARATOR.join(units)
+
+
+def _generate_transcription(word: str, snapshot: dict[str, str],
+                            pronunciations, frontend_name: str) -> str | None:
+    from tiny_vanya import text as frontend
+
+    candidate = normalize_chunk_stress(word, snapshot)
+    variants = []
+    if candidate != word:
+        variants.append(candidate)
+    base = candidate.replace("+", "").replace("\u0301", "")
+    if base not in variants:
+        variants.append(base)
+    for variant in list(variants):
+        if "кое-" in variant:
+            alternative = variant.replace("кое-", "какое-")
+            if alternative not in variants:
+                variants.append(alternative)
+    seen = set()
+    for variant in variants:
+        if variant in seen:
+            continue
+        seen.add(variant)
+        try:
+            phones = frontend.phonemize(variant, pronunciations=pronunciations,
+                                        frontend_name=frontend_name)
+        except Exception:
+            continue
+        units = _transcription_units(phones)
+        if not units:
+            continue
+        if _strip_marks(word.split("-")[-1]) == "то" and units.endswith("t_ʌ"):
+            units = units[:-len("t_ʌ")] + "t_ə"
+        return units
+    return None
+
+
+def autofill_dictionary(words: set[str]) -> int:
+    """Добавить отсутствующие слова в dic.txt и в текущий снимок словаря."""
+    global _snapshot
+    ensure_dictionary()
+    from tiny_vanya import text as frontend  # noqa: F401 — проверка зависимостей
+
+    try:
+        config = json.loads((ONNX_DIR / "m1.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    pronunciations = config.get("pronunciations")
+    frontend_name = config.get("frontend", "espeak-ru-dialogs-v2")
+
+    with _lock:
+        snapshot = dict(_snapshot) if _snapshot else load_dictionary(DICT_PATH)
+        new: dict[str, str] = {}
+        for word in sorted(words):
+            if _dict_lookup(snapshot, word) is not None:
+                continue
+            transcription = _generate_transcription(word, snapshot, pronunciations, frontend_name)
+            if not transcription:
+                continue
+            key = _dict_key_parts(word)[0]
+            if not key or key in snapshot or key in new:
+                continue
+            new[key] = transcription
+        if new:
+            snapshot.update(new)
+            try:
+                with open(DICT_PATH, "a", encoding="utf-8") as f:
+                    f.write("\n# автоматически добавлено перед озвучиванием\n")
+                    for word in sorted(words):
+                        key = _dict_key_parts(word)[0]
+                        if key in new:
+                            f.write(f"{word}\t{new[key]}\n")
+            except OSError:
+                pass
+        _snapshot = snapshot
+    if new:
+        install(snapshot)
+    return len(new)

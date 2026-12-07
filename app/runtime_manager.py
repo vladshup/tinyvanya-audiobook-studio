@@ -157,7 +157,7 @@ code{background:#f2f4f7;padding:2px 6px;border-radius:4px}a{color:#1268c3}
 <h2>2. Книги и результат</h2>
 <p>Положите <code>.txt</code>, <code>.fb2</code> или <code>.fb2.zip</code> в <code>books_in\\</code>. Готовые MP3 появятся в <code>books_out\\</code> — по одному файлу на главу, в подпапке на книгу.</p>
 <h2>3. Голос</h2>
-<p>Два фиксированных голоса: <code>M1</code> (мужской) и <code>F1</code> (женский). Клонирования нет. Переключатель CPU/GPU: в GPU-режиме включён фикс <code>cudnn_conv1d_pad_to_nc1d=1</code>, без которого CUDA медленнее CPU; при отсутствии CUDA/cuDNN приложение само вернётся на CPU. Скорость 1.2 и сдвиг тона −3 полутона заданы по умолчанию.</p>
+<p>Два фиксированных голоса: <code>M1</code> (мужской) и <code>F1</code> (женский). Клонирования нет. Переключатель CPU/GPU: в GPU-режиме включён фикс <code>cudnn_conv1d_pad_to_nc1d=1</code>, без которого CUDA медленнее CPU; при отсутствии CUDA/cuDNN приложение само вернётся на CPU. Скорость 1.0 и сдвиг тона 0.000 заданы по умолчанию.</p>
 <div class="box"><strong>Как исправить чтение:</strong> ударение — <code>+</code> перед гласным (<code>з+амок</code> / <code>зам+ок</code>), вопрос — <code>^</code> перед нужным словом (<code>Ты купил ^хлеб?</code>). Цифры, даты и английские слова модель читает сама.</div>
 <h2>4. Запуск</h2>
 <p>Откройте <a href="http://127.0.0.1:8765">http://127.0.0.1:8765</a>. Во вкладке настроек можно поменять папки, голос, параметры речи и битрейт MP3. Настройки сохраняются в браузере.</p>
@@ -172,7 +172,7 @@ code{background:#f2f4f7;padding:2px 6px;border-radius:4px}a{color:#1268c3}
 <h2>2. Books and output</h2>
 <p>Put <code>.txt</code>, <code>.fb2</code> or <code>.fb2.zip</code> files into <code>books_in\\</code>. Finished MP3s appear in <code>books_out\\</code>, one per chapter, in a subfolder per book.</p>
 <h2>3. Voice</h2>
-<p>Two fixed voices: <code>M1</code> (male) and <code>F1</code> (female). No voice cloning. CPU/GPU switch: GPU mode enables <code>cudnn_conv1d_pad_to_nc1d=1</code> (without it CUDA is slower than CPU); if CUDA/cuDNN are unavailable the app falls back to CPU. Speed 1.2 and pitch shift −3 semitones are the defaults.</p>
+<p>Two fixed voices: <code>M1</code> (male) and <code>F1</code> (female). No voice cloning. CPU/GPU switch: GPU mode enables <code>cudnn_conv1d_pad_to_nc1d=1</code> (without it CUDA is slower than CPU); if CUDA/cuDNN are unavailable the app falls back to CPU. Speed 1.0 and pitch shift 0.000 are the defaults.</p>
 <div class="box"><strong>Fixing reading:</strong> put <code>+</code> before a stressed vowel (<code>z+amok</code>), <code>^</code> before the word a question is about. Numbers, dates and English words are handled by the model.</div>
 <h2>4. Launch</h2>
 <p>Open <a href="http://127.0.0.1:8765">http://127.0.0.1:8765</a>. Settings are saved in your browser.</p>

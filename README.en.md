@@ -70,8 +70,8 @@ Environment variables:
 |---|---|---|
 | Voice | `M1` | the model's default male voice |
 | Device | `CPU` | works everywhere; GPU is opt-in and falls back to CPU if CUDA is missing |
-| Speed | 1.2 | v0.4.12 recommendation: slightly faster than trained sounds more natural |
-| Pitch shift | −0.173 | three semitones down: both voices sound cleaner, less metallic |
+| Speed | 1.0 | the trained tempo; judged more natural by listening |
+| Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
 | CPU threads | 4 | a compromise for a typical laptop |
 | Chunk | 900 chars | the model splits long sentences itself; chunks only give useful progress |
@@ -100,6 +100,8 @@ python tools\word_transcription.py "том+а"
 ```
 
 The file is created once and is never overwritten; restart the app after editing. Words with invalid stress marks in the key simply don't match — the default behaviour is kept.
+
+Before every job the app **automatically appends** words with the postfixes `-то/-либо/-нибудь`, double hyphenated words and `кое-` words that are not in the dictionary yet; phonemes come from the model's frontend and the entries are marked with `# автоматически добавлено перед озвучиванием`. If a result sounds bad, delete the line from `dic.txt` and restart the app.
 
 ## Quality notes
 

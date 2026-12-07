@@ -5,3 +5,4 @@ pydantic>=2.7
 pyinstaller>=6.0
 tiny-vanya @ https://huggingface.co/region23/tiny-vanya/resolve/v0.4.12/code/tiny_vanya-0.4.12-py3-none-any.whl
 onnxruntime-gpu[cuda,cudnn]==1.32.0
+onnx>=1.19,<2

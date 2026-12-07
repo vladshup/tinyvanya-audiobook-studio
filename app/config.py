@@ -7,7 +7,7 @@ FROZEN = getattr(sys, "frozen", False)
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 
 # Меняется только при сборке нового релиза; UI берёт его с /api/version.
-APP_VERSION = "0.1.6"
+APP_VERSION = "0.1.7"
 
 # TINYVANYA_HOME позволяет указать, где лежат models/ и books_* (для dev-запуска)
 ROOT = Path(os.environ.get("TINYVANYA_HOME", str(Path(sys.executable).parent if FROZEN
@@ -38,6 +38,8 @@ VOICE_MODELS = {
 DEFAULTS = {
     "voice": "M1",
     "device": "CPU",
+    "duration_guard": True,
+    "particle_to": False,
     "threads": 4,
     "speed": 1.0,
     "pitch_shift": 0.0,

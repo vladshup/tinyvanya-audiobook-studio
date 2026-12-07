@@ -9,9 +9,10 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+import duration_guard as dg
 from config import BUNDLE_DIR, FFMPEG, FROZEN, VOICE_MODELS
 from pronunciation import (DICT_PATH, ensure_dictionary, install as install_pronunciation,
-                           load_dictionary, normalize_chunk_stress)
+                           load_dictionary, normalize_chunk_stress, set_particle_to)
 
 # CUDA/cuDNN DLL лежат в корне onefile-бандла — Windows должна их найти.
 if FROZEN:
@@ -96,7 +97,11 @@ def _make_speech(model: Path, threads: int, device: str):
             else:
                 providers = ["CPUExecutionProvider"]
             self.session = ort.InferenceSession(str(model), sess_options=options, providers=providers)
-            if [item.name for item in self.session.get_inputs()] != list(self.config["inputs"]):
+            actual_inputs = [item.name for item in self.session.get_inputs()]
+            expected_inputs = list(self.config["inputs"])
+            extra = [name for name in actual_inputs if name not in expected_inputs]
+            if (any(name not in actual_inputs for name in expected_inputs)
+                    or extra not in ([], ["duration_scale"])):
                 raise ValueError("expected a matching inference graph exported without --external-noise")
             self.pitch_control = "pitch_offset" in self.config["inputs"]
             self.guard_questions = self.pitch_control
@@ -121,6 +126,9 @@ class VoiceEngine:
         self._voice = None
         self._threads = None
         self._device = None
+        self._key = None
+        self.guard_active = False
+        self.guard_status = "выкл"
         self.sample_rate = 24000
         self.last_warning: str | None = None
         self._lock = threading.Lock()
@@ -133,7 +141,8 @@ class VoiceEngine:
     def device(self) -> str | None:
         return self._device
 
-    def _load(self, voice: str, threads: int, device: str):
+    def _load(self, voice: str, threads: int, device: str,
+              duration_guard_on: bool, particle_to: bool):
         onnx, meta = VOICE_MODELS[voice]
         if not onnx.is_file() or not meta.is_file():
             raise RuntimeError(
@@ -144,35 +153,59 @@ class VoiceEngine:
         if device == "GPU" and "CUDAExecutionProvider" not in available_providers():
             effective = "CPU"
             fallback = "CUDAExecutionProvider недоступен (нужен onnxruntime-gpu + CUDA/cuDNN), используется CPU"
-        if (self._speech is None or self._voice != voice or self._threads != threads
-                or self._device != effective):
+        key = (voice, threads, effective, bool(duration_guard_on), bool(particle_to))
+        guard_warning = None
+        if self._speech is None or self._key != key:
             # Словарь произношения ставится один раз до первой сессии; он убирает
             # паузы на дефисах у слов из dic.txt и снимает ошибки ударений.
+            set_particle_to(bool(particle_to))
             install_pronunciation(load_dictionary(ensure_dictionary()))
-            self._speech = _make_speech(onnx, threads, effective)
-            self._voice = voice
-            self._threads = threads
-            self._device = effective
+            model_for_speech = onnx
+            self.guard_active, self.guard_status = False, "выкл"
+            if duration_guard_on:
+                config = json.loads(meta.read_text(encoding="utf-8"))
+                cached, status = dg.prepare(onnx, config)
+                if cached is not None:
+                    model_for_speech = cached
+                    cached.with_suffix(".json").write_text(
+                        meta.read_text(encoding="utf-8"), encoding="utf-8")
+                    self.guard_active, self.guard_status = True, status
+                else:
+                    guard_warning = f"Duration Guard {status}; обычный синтез"
+            self._speech = _make_speech(model_for_speech, threads, effective)
+            self._voice, self._threads, self._device, self._key = voice, threads, effective, key
             self.sample_rate = int(self._speech.config.get("sample_rate", 24000))
-        return self._speech, effective, fallback
+        return self._speech, effective, fallback, guard_warning
 
     def speak(self, text: str, voice: str, threads: int,
               speed: float, pitch_shift: float, pitch_range: float,
-              device: str = "CPU") -> np.ndarray:
+              device: str = "CPU", duration_guard: bool = True,
+              particle_to: bool = False) -> np.ndarray:
         """Возвращает float32-массив; модель сама режет слишком длинные фразы."""
         self.last_warning = None
         warnings = []
         current = normalize_chunk_stress(text)
         with self._lock:
-            speech, _, fallback = self._load(voice, threads, device)
+            speech, _, fallback, guard_warning = self._load(
+                voice, threads, device, duration_guard, particle_to)
             if fallback:
                 warnings.append(fallback)
+            if guard_warning:
+                warnings.append(guard_warning)
+
+            def synthesize(value):
+                if self.guard_active:
+                    return dg.speak_guarded(
+                        speech, value, voice=voice, speed=speed,
+                        pitch_shift=pitch_shift, pitch_range=pitch_range)
+                return speech.speak(value, voice=voice, speed=speed,
+                                    pitch_shift=pitch_shift, pitch_range=pitch_range)
+
             # В куске может быть несколько неподдержанных меток: снимаем их
             # по одной и повторяем синтез, пока текст не станет приемлемым.
             for _ in range(12):
                 try:
-                    audio = speech.speak(current, voice=voice, speed=speed,
-                                         pitch_shift=pitch_shift, pitch_range=pitch_range)
+                    audio = synthesize(current)
                     if warnings:
                         self.last_warning = "; ".join(warnings)
                     return audio

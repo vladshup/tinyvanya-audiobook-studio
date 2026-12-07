@@ -54,8 +54,29 @@ DEFAULT_DICTIONARY = """# Внешний словарь произношения
 """
 
 _lock = threading.Lock()
+_DICT_LOCAL = threading.local()
 _installed = False
 _snapshot: dict[str, str] = {}
+_PARTICLE_TO = False
+
+
+def set_particle_to(enabled: bool):
+    """Включить/выключить коррекцию безударной частицы -то (TV-10)."""
+    global _PARTICLE_TO
+    _PARTICLE_TO = bool(enabled)
+
+
+def start_guard_collection():
+    """Собирать признаки дефисных слов для Duration Guard в текущем потоке."""
+    _DICT_LOCAL.guard_words = []
+    _DICT_LOCAL.collect_guard = True
+
+
+def finish_guard_collection() -> list[bool]:
+    events = list(getattr(_DICT_LOCAL, "guard_words", ()) or ())
+    _DICT_LOCAL.guard_words = []
+    _DICT_LOCAL.collect_guard = False
+    return events
 
 
 def ensure_dictionary() -> Path:
@@ -230,16 +251,28 @@ def install(snapshot: dict[str, str] | None = None) -> bool:
             _installed = True
             return True
 
+        def _record_guard_word(word, result):
+            if not getattr(_DICT_LOCAL, "collect_guard", False):
+                return
+            events = getattr(_DICT_LOCAL, "guard_words", None)
+            if events is None:
+                events = []
+                _DICT_LOCAL.guard_words = events
+            events.append(bool("-" in word and isinstance(result, str)
+                               and len(result.split()) == 1))
+
         def _v2_compound(word, raw, pronunciations, raw_for, *, corpus_labels):
             if not corpus_labels:
                 hit = _dict_lookup(_snapshot, word)
                 if hit is not None:
+                    _record_guard_word(word, hit)
                     return hit
             result = original(word, raw, pronunciations, raw_for, corpus_labels=corpus_labels)
             if not corpus_labels and isinstance(result, str):
                 last = word.split("-")[-1].replace("+", "").replace("\u0301", "")
-                if last == "то" and result.endswith("t_ʌ"):
+                if _PARTICLE_TO and last == "то" and result.endswith("t_ʌ"):
                     result = result[:-len("t_ʌ")] + "t_ə"
+            _record_guard_word(word, result)
             return result
 
         _v2_compound._tv_dict_wrapper = True

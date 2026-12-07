@@ -68,7 +68,22 @@
   </section>
 
   <section class="card">
-    <h2 data-i18n="sec_speech">3. Параметры речи</h2>
+    <h2 data-i18n="sec_pauses">3. Паузы</h2>
+    <div class="grid two">
+      <div class="field">
+        <label data-i18n="duration_guard">Коррекция пауз в дефисных словах (Duration Guard)</label>
+        <select id="duration_guard"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
+      </div>
+      <div class="field">
+        <label data-i18n="particle_to">Коррекция частицы -то (t_ʌ → t_ə)</label>
+        <select id="particle_to"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
+      </div>
+    </div>
+    <p class="hint" data-i18n="pauses_hint">Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.</p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="sec_speech">4. Параметры речи</h2>
     <div class="grid three">
       <div class="field"><label><span data-i18n="speed">Скорость</span> <b id="speed_v"></b></label><input id="speed" type="range" min="0.5" max="2" step="0.05"></div>
       <div class="field"><label><span data-i18n="pitch_shift">Сдвиг тона</span> <b id="pitch_shift_v"></b></label><input id="pitch_shift" type="range" min="-0.3" max="0.3" step="0.005"></div>
@@ -78,7 +93,7 @@
   </section>
 
   <section class="card">
-    <h2 data-i18n="sec_mp3">4. MP3</h2>
+    <h2 data-i18n="sec_mp3">5. MP3</h2>
     <div class="grid three">
       <div class="field"><label data-i18n="mode">Режим</label><select id="mp3_mode"><option value="cbr">CBR</option><option value="vbr">VBR (LAME)</option></select></div>
       <div class="field"><label data-i18n="cbr_bitrate">Битрейт CBR</label><select id="mp3_kbps"><option>64</option><option>96</option><option selected>128</option><option>160</option><option>192</option></select></div>

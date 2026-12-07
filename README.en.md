@@ -70,6 +70,8 @@ Environment variables:
 |---|---|---|
 | Voice | `M1` | the model's default male voice |
 | Device | `CPU` | works everywhere; GPU is opt-in and falls back to CPU if CUDA is missing |
+| Duration Guard | on | removes abnormal pauses in hyphenated words without changing phonemes |
+| `-то` correction | off | replaces unstressed `t_ʌ` with `t_ə`; `dic.txt` entries take priority |
 | Speed | 1.0 | the trained tempo; judged more natural by listening |
 | Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
@@ -87,7 +89,7 @@ Plain text usually needs no markup, but the model understands a few hints:
 - **Question focus:** `^` before the word being asked about: `Ты купил ^хлеб?`.
 - **English:** write it in Latin letters. Acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
 - If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted. The words `кое-то` / `кое-либо` (including stressed forms like `ко+е-то`) are unknown to the model and are automatically read as `какое-то` / `какое-либо`.
-- Pauses inside compound words (`что-то`, `какое-то`, `рыцарь-телохранитель`) come from the weights themselves, not from markup. They can be tuned in `dic.txt` — see below.
+- Pauses inside compound words (`что-то`, `какое-то`, `рыцарь-телохранитель`) come from the weights themselves, not from markup. They can be tuned in `dic.txt` or suppressed by the **Duration Guard** (on by default) — see below.
 
 ## Hyphen pauses and the `dic.txt` dictionary
 
@@ -102,6 +104,12 @@ python tools\word_transcription.py "том+а"
 The file is created once and is never overwritten; restart the app after editing. Words with invalid stress marks in the key simply don't match — the default behaviour is kept.
 
 Before every job the app **automatically appends** words with the postfixes `-то/-либо/-нибудь`, double hyphenated words and `кое-` words that are not in the dictionary yet; phonemes come from the model's frontend and the entries are marked with `# автоматически добавлено перед озвучиванием`. If a result sounds bad, delete the line from `dic.txt` and restart the app.
+
+## Duration Guard
+
+Enabled by default (the "Pauses" section in the UI). Before the first session the app patches a **copy** of the ONNX graph into `runtime\onnx_duration_cache\`, adding a `duration_scale` input; the original models are untouched. After the first pass it looks for abnormally long low-RMS stretches inside hyphenated words and retries with shortened durations. The second pass is accepted only if it actually reduces the pause without worsening neighbouring words. If patching is unavailable, the app silently falls back to normal synthesis.
+
+A separate switch enables correction of the unstressed `-то` particle (`t_ʌ` → `t_ə`); it is off by default. Phonemes from `dic.txt` take priority over both corrections.
 
 ## Quality notes
 

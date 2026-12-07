@@ -28,6 +28,10 @@ Downloaded on first launch into `runtime/ffmpeg/` for MP3 encoding. FFmpeg is
 licensed under **LGPL 2.1+** or **GPL 2+** depending on the build configuration;
 the essentials build from gyan.dev is used here. See <https://ffmpeg.org/legal.html>.
 
+## Duration Guard
+
+`app/duration_guard.py` adapts the `duration_scale` / abnormal-pause detection approach from **Tiny-Vanya-GUI 0.3** by azimutspb (published on 4PDA, <https://4pda.to/forum/index.php?showtopic=1110815>). The upstream project is distributed under Apache-2.0 together with the Tiny Vanya code. No model files are modified: a patched ONNX copy is cached separately.
+
 ## ONNX Runtime GPU, CUDA and cuDNN
 
 The exe bundles `onnxruntime-gpu` (MIT) with `nvidia-*` pip wheels providing

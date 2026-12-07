@@ -27,6 +27,8 @@ class PreviewIn(BaseModel):
 class JobIn(BaseModel):
     voice: str = DEFAULTS["voice"]
     device: str = DEFAULTS["device"]
+    duration_guard: bool = DEFAULTS["duration_guard"]
+    particle_to: bool = DEFAULTS["particle_to"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]
@@ -116,6 +118,8 @@ def engine_status():
         "mode": "ONNX Runtime",
         "voice": engine.loaded,
         "device": engine.device or "CPU",
+        "duration_guard": engine.guard_active,
+        "duration_guard_status": engine.guard_status,
         "cuda_available": cuda,
         "providers": providers,
         "sample_rate": engine.sample_rate,

@@ -16,7 +16,11 @@ const I18N = {
     sec_voice: '2. Голос и модель', voice_label: 'Голос', device: 'Устройство', threads: 'Потоки CPU',
     chunk_chars: 'Кусок, знаков',
     voice_hint: 'M1 — мужской, F1 — женский. Клонирования нет. GPU (CUDA) работает только с onnxruntime-gpu и библиотеками CUDA/cuDNN; без них приложение само откатится на CPU. Куски нужны только для прогресса.',
-    sec_speech: '3. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
+    sec_pauses: '3. Паузы',
+    duration_guard: 'Коррекция пауз в дефисных словах (Duration Guard)',
+    particle_to: 'Коррекция частицы -то (t_ʌ → t_ə)',
+    pauses_hint: 'Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.',
+    sec_speech: '4. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
     pitch_range: 'Размах тона',
     speech_hint: '1.0 — скорость как при обучении (дефолт); 0.000 — родной тон модели; размах 1.0 — как предсказано моделью. Ударение правится знаком «+» перед гласным, вопрос — «^» перед словом.',
     sec_mp3: '4. MP3', mode: 'Режим', cbr_bitrate: 'Битрейт CBR',
@@ -39,7 +43,11 @@ const I18N = {
     sec_voice: '2. Model and voice', voice_label: 'Voice', device: 'Device', threads: 'CPU threads',
     chunk_chars: 'Chunk, chars',
     voice_hint: 'M1 — male, F1 — female. No voice cloning. GPU (CUDA) needs onnxruntime-gpu plus CUDA/cuDNN libraries; without them the app falls back to CPU automatically. Chunks are for progress only.',
-    sec_speech: '3. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
+    sec_pauses: '3. Pauses',
+    duration_guard: 'Fix pauses in hyphenated words (Duration Guard)',
+    particle_to: 'Fix the -то particle (t_ʌ → t_ə)',
+    pauses_hint: 'Duration Guard patches the ONNX graph and removes abnormal pauses without changing phonemes or stress. Enabled by default; -то correction is off by default — dic.txt entries take priority.',
+    sec_speech: '4. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
     pitch_range: 'Pitch range',
     speech_hint: '1.0 is the trained tempo (default); 0.000 is the model\'s native pitch; range 1.0 is as predicted. Put «+» before a stressed vowel and «^» before the word a question is about.',
     sec_mp3: '4. MP3', mode: 'Mode', cbr_bitrate: 'CBR bitrate',
@@ -83,7 +91,7 @@ function restoreState(saved) {
   for (const [k, v] of Object.entries(saved)) {
     const el = $(k);
     if (!el) continue;
-    if (k === 'skip_existing') { el.value = v ? '1' : '0'; continue; }
+    if (k === 'skip_existing' || k === 'duration_guard' || k === 'particle_to') { el.value = v ? '1' : '0'; continue; }
     if (el.tagName === 'SELECT') {
       if ([...el.options].some(o => o.value === v)) el.value = v;
     } else {
@@ -128,6 +136,8 @@ function collect() {
   return {
     voice: $('voice').value,
     device: $('device').value,
+    duration_guard: $('duration_guard').value === '1',
+    particle_to: $('particle_to').value === '1',
     input_dir: $('input_dir').value.trim(),
     output_dir: $('output_dir').value.trim(),
     threads: Number($('threads').value),
@@ -190,7 +200,8 @@ async function refreshRuntime() {
     const j = await (await fetch('/api/engine')).json();
     const voice = j.voice || $('voice').value;
     const device = j.device === 'GPU' ? 'GPU' : 'CPU';
-    pill.textContent = `${t('engine_label')} ${t('engine_on')} ${device} · ${voice}`;
+    pill.textContent = `${t('engine_label')} ${t('engine_on')} ${device} · ${voice}`
+      + (j.duration_guard ? ' · DG' : '');
     pill.className = 'pill on';
     const gpuOption = $('device').options[1];
     if (gpuOption) gpuOption.textContent = j.cuda_available ? 'GPU (CUDA)' : 'GPU (нет CUDA)';

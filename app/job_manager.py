@@ -189,6 +189,8 @@ class JobManager:
                                 float(cfg.get("pitch_shift", DEFAULTS["pitch_shift"])),
                                 float(cfg.get("pitch_range", DEFAULTS["pitch_range"])),
                                 device=device,
+                                duration_guard=bool(cfg.get("duration_guard", DEFAULTS["duration_guard"])),
+                                particle_to=bool(cfg.get("particle_to", DEFAULTS["particle_to"])),
                             )
                         except Exception as e:
                             # Пустые фрагменты (одни знаки препинания) просто пропускаем.

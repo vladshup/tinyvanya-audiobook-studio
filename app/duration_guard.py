@@ -229,18 +229,35 @@ def _detect_anomalies(phones, durations: list[int], rms: np.ndarray,
     eligible = vowels | _SONORANTS
     starts = _token_frame_starts(durations)
     targets = {}
-    for _wi, _span, indices in windows:
-        for idx in indices:
-            if phones.symbols[idx] not in eligible:
-                continue
-            dur = int(durations[idx])
-            if dur < 10:
-                continue
-            silence = _max_low_rms_run(rms, starts[idx], starts[idx] + dur, thresh)
-            if dur * speed >= 20.0 and silence * speed >= 8.0 and silence / float(dur) >= 0.30:
-                target = 12.0 if phones.stress[idx] == 1 else 11.0
-                target_f = max(4.0, target / float(speed))
-                targets[idx] = float(min(0.85, max(0.15, target_f / float(dur))))
+    for _wi, (ws, we), indices in windows:
+        first = starts[ws]
+        last = starts[we - 1] + int(durations[we - 1])
+        if (last - first) * speed < 20.0:
+            continue
+        # тихие промеры по всему слову: пауза часто лежит на границе двух
+        # фонем, поштучный замер её не видит
+        runs, run = [], 0
+        for frame in range(first, last):
+            if rms[frame] < thresh:
+                run += 1
+            else:
+                if run:
+                    runs.append((frame - run, frame))
+                run = 0
+        if run:
+            runs.append((last - run, last))
+        for lo, hi in runs:
+            if (hi - lo) * speed < 6.0 or lo == first or hi == last:
+                continue  # тишина на краях слова — это границы фразы, не огрех
+            hit = [i for i in indices
+                   if phones.symbols[i] in eligible and int(durations[i]) >= 10
+                   and starts[i] < hi and starts[i] + int(durations[i]) > lo]
+            for idx in hit:
+                dur = int(durations[idx])
+                inside = min(hi, starts[idx] + dur) - max(lo, starts[idx])
+                wanted = max(4.0, dur - inside + 4.0 / speed)
+                scale = max(0.15, min(0.85, wanted / float(dur)))
+                targets[idx] = min(scale, targets.get(idx, 1.0))
     return targets
 
 
@@ -281,11 +298,9 @@ def _accept_retry(phones, dur1, wave1, rms1, dur2, wave2, pros2,
     minimum = max(3, int(round(4.0 / speed)))
     for idx in targets:
         d1, d2 = dur1[idx], dur2[idx]
+        # тишина могла лежать на границе фонем, поэтому проверяем её не по
+        # отдельному токену, а окном слова ниже
         if d2 < minimum or d2 >= d1:
-            return False
-        s1 = _max_low_rms_run(rms1, starts1[idx], starts1[idx] + d1, thresh)
-        s2 = _max_low_rms_run(rms2, starts2[idx], starts2[idx] + d2, thresh)
-        if s2 >= s1 or s2 * speed > 6.0:
             return False
     slack = int(round(6.0 / speed))
     targeted = {(ws, we) for _wi, (ws, we), idxs in windows if any(i in targets for i in idxs)}

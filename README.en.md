@@ -87,6 +87,19 @@ Plain text usually needs no markup, but the model understands a few hints:
 - **Question focus:** `^` before the word being asked about: `Ты купил ^хлеб?`.
 - **English:** write it in Latin letters. Acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
 - If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted. The words `кое-то` / `кое-либо` (including stressed forms like `ко+е-то`) are unknown to the model and are automatically read as `какое-то` / `какое-либо`.
+- Pauses inside compound words (`что-то`, `какое-то`, `рыцарь-телохранитель`) come from the weights themselves, not from markup. They can be tuned in `dic.txt` — see below.
+
+## Hyphen pauses and the `dic.txt` dictionary
+
+`dic.txt` (next to the exe, or in the project root) holds ready-made phoneme sequences for individual words. For a word found there the app returns the phonemes directly, without letting the frontend split the hyphen, so you can tune the pronunciation and remove an unwanted pause.
+
+Line format: `word<TAB>phonemes_separated_by_underscores`; stress marks `ˈ` / `ˌ` go before a vowel. Generate a hint with:
+
+```bat
+python tools\word_transcription.py "том+а"
+```
+
+The file is created once and is never overwritten; restart the app after editing. Words with invalid stress marks in the key simply don't match — the default behaviour is kept.
 
 ## Quality notes
 

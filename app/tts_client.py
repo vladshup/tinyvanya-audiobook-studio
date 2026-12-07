@@ -10,6 +10,8 @@ import numpy as np
 import soundfile as sf
 
 from config import BUNDLE_DIR, FFMPEG, FROZEN, VOICE_MODELS
+from pronunciation import (DICT_PATH, ensure_dictionary, install as install_pronunciation,
+                           load_dictionary, normalize_chunk_stress)
 
 # CUDA/cuDNN DLL лежат в корне onefile-бандла — Windows должна их найти.
 if FROZEN:
@@ -144,6 +146,9 @@ class VoiceEngine:
             fallback = "CUDAExecutionProvider недоступен (нужен onnxruntime-gpu + CUDA/cuDNN), используется CPU"
         if (self._speech is None or self._voice != voice or self._threads != threads
                 or self._device != effective):
+            # Словарь произношения ставится один раз до первой сессии; он убирает
+            # паузы на дефисах у слов из dic.txt и снимает ошибки ударений.
+            install_pronunciation(load_dictionary(ensure_dictionary()))
             self._speech = _make_speech(onnx, threads, effective)
             self._voice = voice
             self._threads = threads
@@ -157,7 +162,7 @@ class VoiceEngine:
         """Возвращает float32-массив; модель сама режет слишком длинные фразы."""
         self.last_warning = None
         warnings = []
-        current = text
+        current = normalize_chunk_stress(text)
         with self._lock:
             speech, _, fallback = self._load(voice, threads, device)
             if fallback:

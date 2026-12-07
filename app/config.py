@@ -7,7 +7,7 @@ FROZEN = getattr(sys, "frozen", False)
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 
 # Меняется только при сборке нового релиза; UI берёт его с /api/version.
-APP_VERSION = "0.1.7"
+APP_VERSION = "0.1.8"
 
 # TINYVANYA_HOME позволяет указать, где лежат models/ и books_* (для dev-запуска)
 ROOT = Path(os.environ.get("TINYVANYA_HOME", str(Path(sys.executable).parent if FROZEN

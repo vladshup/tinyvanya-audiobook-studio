@@ -346,7 +346,10 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
             base = [0.0] * len(phones)
             feed["pitch_offset"] = np.asarray([[v + pitch_shift for v in base]], dtype=np.float32)
         raw = speech.session.run(None, feed)
-        return raw[0], _valid_durations(raw[1], len(phones)), raw[2] if len(raw) > 2 else None
+        prosody = raw[2] if len(raw) > 2 else None
+        if isinstance(prosody, np.ndarray) and prosody.ndim == 3 and prosody.shape[0] == 1:
+            prosody = prosody[0]  # ORT отдаёт (1, frames, 2), а не (frames, 2)
+        return raw[0], _valid_durations(raw[1], len(phones)), prosody
 
     def pronounce(piece, collected):
         start_guard_collection()
@@ -361,8 +364,10 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
         if phones.unknown:
             raise ValueError(f"нет фонем в словаре: {', '.join(sorted(set(phones.unknown)))}")
         if len(phones) > limit:
+            # каждому подкуску — свой список collected, иначе длина перестанет
+            # совпадать с phones.words и окна дефисных слов перестанут строиться
             for part in shorter(piece):
-                pronounce(part, collected)
+                pronounce(part, [])
             return
 
         ones = np.ones((1, len(phones)), dtype=np.float32)
@@ -370,7 +375,7 @@ def speak_guarded(speech, text: str, *, voice: str, speed: float,
         frames1 = sum(dur1)
         if frames1 >= max_frames:
             for part in shorter(piece):
-                pronounce(part, collected)
+                pronounce(part, [])
             return
         if frames1 < 1 or audio1.shape != (1, frames1 * hop) or not np.isfinite(audio1).all():
             raise RuntimeError("ONNX returned invalid audio")

@@ -22,6 +22,7 @@ _uvicorn_server = None
 
 class PreviewIn(BaseModel):
     input_dir: str
+    demagog: bool = DEFAULTS["demagog"]
 
 
 class JobIn(BaseModel):
@@ -30,6 +31,7 @@ class JobIn(BaseModel):
     duration_guard: bool = DEFAULTS["duration_guard"]
     particle_to: bool = DEFAULTS["particle_to"]
     autofill_dict: bool = DEFAULTS["autofill_dict"]
+    demagog: bool = DEFAULTS["demagog"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]
@@ -96,7 +98,7 @@ def preview(body: PreviewIn):
     out = []
     for f in files:
         try:
-            chapters = parse_book(f)
+            chapters = parse_book(f, preprocess=body.demagog)
             out.append({"file": f.name, "chapters": len(chapters),
                         "chars": sum(len(c["text"]) for c in chapters),
                         "first": chapters[0]["title"] if chapters else ""})

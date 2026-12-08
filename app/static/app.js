@@ -20,6 +20,7 @@ const I18N = {
     duration_guard: 'Коррекция пауз в дефисных словах (Duration Guard)',
     particle_to: 'Коррекция частицы -то (t_ʌ → t_ə)',
     autofill_dict: 'Автодополнение словаря dic.txt',
+    demagog: 'Предобработка Demagog-RS (ударения, числа, ё)',
     pauses_hint: 'Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.',
     sec_speech: '4. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
     pitch_range: 'Размах тона',
@@ -48,6 +49,7 @@ const I18N = {
     duration_guard: 'Fix pauses in hyphenated words (Duration Guard)',
     particle_to: 'Fix the -то particle (t_ʌ → t_ə)',
     autofill_dict: 'Auto-fill dic.txt dictionary',
+    demagog: 'Demagog-RS preprocessing (stress, numbers, ё)',
     pauses_hint: 'Duration Guard patches the ONNX graph and removes abnormal pauses without changing phonemes or stress. Enabled by default; -то correction is off by default — dic.txt entries take priority.',
     sec_speech: '4. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
     pitch_range: 'Pitch range',
@@ -94,7 +96,7 @@ function restoreState(saved) {
     const el = $(k);
     if (!el) continue;
     if (k === 'skip_existing' || k === 'duration_guard' || k === 'particle_to'
-        || k === 'autofill_dict') { el.value = v ? '1' : '0'; continue; }
+        || k === 'autofill_dict' || k === 'demagog') { el.value = v ? '1' : '0'; continue; }
     if (el.tagName === 'SELECT') {
       if ([...el.options].some(o => o.value === v)) el.value = v;
     } else {
@@ -142,6 +144,7 @@ function collect() {
     duration_guard: $('duration_guard').value === '1',
     particle_to: $('particle_to').value === '1',
     autofill_dict: $('autofill_dict').value === '1',
+    demagog: $('demagog').value === '1',
     input_dir: $('input_dir').value.trim(),
     output_dir: $('output_dir').value.trim(),
     threads: Number($('threads').value),
@@ -174,7 +177,8 @@ async function pickFolder(target) {
 
 async function preview() {
   const r = await fetch('/api/preview', { method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ input_dir: $('input_dir').value.trim() }) });
+    body: JSON.stringify({ input_dir: $('input_dir').value.trim(),
+      demagog: $('demagog').value === '1' }) });
   const j = await r.json();
   const box = $('preview');
   if (!j.files || !j.files.length) { box.innerHTML = `<div class="hint">${t('no_files')}</div>`; return; }

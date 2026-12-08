@@ -36,6 +36,13 @@ for _base in site.getsitepackages():
                 _seen.add(_dll.name)
                 datas.append((str(_dll), '.'))
 
+# Demagog-RS: словари и CPU-CLI вшиваются в exe, распаковка при первом запуске.
+_demagog_zip = Path(SPECPATH) / 'vendor' / 'demagog-rs' / 'Demagog-RS-0.1.16-win64.zip'
+if _demagog_zip.is_file():
+    datas.append((str(_demagog_zip), 'demagog-rs.zip'))
+else:
+    print('WARNING: Demagog-RS zip not found — runtime will download it')
+
 a = Analysis(
     ['app/server.py'],
     pathex=['app'],

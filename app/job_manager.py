@@ -132,7 +132,11 @@ class JobManager:
             files = discover(input_dir)
             if not files:
                 raise RuntimeError(f"в {input_dir} нет .txt/.fb2/.zip")
-            books = [(f, parse_book(f)) for f in files]
+            use_demagog = bool(cfg.get("demagog", DEFAULTS["demagog"]))
+            books = [(f, parse_book(f, preprocess=use_demagog)) for f in files]
+            if use_demagog:
+                import demagog
+                self._log(demagog.last_warning or "Demagog-RS: текст нормализован")
             # До синтеза пополняем словарь: для постфиксов и двойных слов без
             # готовой фонемной записи модель сама делает лишнюю паузу.
             if bool(cfg.get("autofill_dict", DEFAULTS["autofill_dict"])):

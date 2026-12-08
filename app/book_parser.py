@@ -154,7 +154,7 @@ def split_by_size(text: str, limit_bytes: int = DEFAULT_LIMIT_BYTES) -> list[str
     return chunks
 
 
-def parse_book(path: Path) -> list[dict]:
+def parse_book(path: Path, *, preprocess: bool = False) -> list[dict]:
     """Возвращает список глав: {title, text}."""
     suffix = path.suffix.lower()
     if suffix in (".fb2", ".zip"):
@@ -169,6 +169,9 @@ def parse_book(path: Path) -> list[dict]:
         chapters = _fb2_chapters(data)
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
+        if preprocess:
+            from demagog import preprocess as demagog_preprocess
+            text = demagog_preprocess(text)
         chapters = _txt_chapters(text)
 
     # очень короткие «главы» (титулы, оглавление) приклеиваем к следующей
@@ -184,6 +187,9 @@ def parse_book(path: Path) -> list[dict]:
     if pending_text:
         merged.append((pending_title or (chapters[-1][0] if chapters else ""), pending_text))
     chapters = merged
+    if preprocess and suffix != ".txt":
+        from demagog import preprocess as demagog_preprocess
+        chapters = [(title, demagog_preprocess(text)) for title, text in merged]
 
     result = []
     for title, text in chapters:

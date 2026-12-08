@@ -73,6 +73,7 @@ Environment variables:
 | Duration Guard | on | removes abnormal pauses in hyphenated words without changing phonemes |
 | `-то` correction | off | replaces unstressed `t_ʌ` with `t_ə`; `dic.txt` entries take priority |
 | `dic.txt` auto-fill | on | appends unknown hyphenated words to the dictionary before narration; can be turned off |
+| Demagog-RS preprocessing | on | numbers and dates as words, ё-ification, homographs, stress; can be turned off |
 | Speed | 1.0 | the trained tempo; judged more natural by listening |
 | Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
@@ -88,7 +89,7 @@ Plain text usually needs no markup, but the model understands a few hints:
 - **Yo (ё):** restored automatically in ~84,000 words; where both spellings are real words (`все/всё`), write ё yourself.
 - **Intonation:** follows punctuation; `?` is a question, `!` an exclamation, `,` `—` `:` `…` add pauses.
 - **Question focus:** `^` before the word being asked about: `Ты купил ^хлеб?`.
-- **English:** write it in Latin letters. Acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
+- **English:** with Demagog-RS preprocessing on, Latin text is transliterated (`Gold` → `голд`, `GUI` → `гаи`); turn preprocessing off to keep Latin as written. Without it, acronyms inside Russian sentences get Russian letter names (`API` → «эй пи ай»).
 - If the model rejects an explicit stress mark (e.g. on the particle `чём-ниб+удь` or a word with two `+`), the app drops just that mark, retries the chunk and writes a warning to the log — the whole book is not aborted. The words `кое-то` / `кое-либо` (including stressed forms like `ко+е-то`) are unknown to the model and are automatically read as `какое-то` / `какое-либо`.
 - Pauses inside compound words (`что-то`, `какое-то`, `рыцарь-телохранитель`) come from the weights themselves, not from markup. They can be tuned in `dic.txt` or suppressed by the **Duration Guard** (on by default) — see below.
 
@@ -105,6 +106,12 @@ python tools\word_transcription.py "том+а"
 The file is created once and is never overwritten; restart the app after editing. Words with invalid stress marks in the key simply don't match — the default behaviour is kept.
 
 Before every job the app **automatically appends** words with the postfixes `-то/-либо/-нибудь`, double hyphenated words and `кое-` words that are not in the dictionary yet; phonemes come from the model's frontend and the entries are marked with `# автоматически добавлено перед озвучиванием`. If a result sounds bad, delete the line from `dic.txt` and restart the app.
+
+## Demagog-RS preprocessing
+
+Enabled by default. Before chunking, the text goes through the [Demagog-RS](https://github.com/neverbusher/Demagog-RS) 0.1.16 CPU CLI with the full set of 33 dictionaries (numbers and dates as words, ё-ification, homographs, contextual stress, names, toponyms, hard «э» and Latin transliteration). The 27 MB archive with the dictionaries is bundled into the exe and unpacked into `%LOCALAPPDATA%\TinyVanya\demagog-rs\` on first use; no internet is needed. Building from source without `vendor\demagog-rs\` downloads the archive from GitHub once. If the CLI is unavailable, narration continues with the original text and a warning in the log.
+
+Number/date service tags (`<двадцать пять::form>`) are stripped before synthesis — only the stressed word reaches the audio. Demagog-RS code is MIT; the bundled dictionaries belong to their authors (see `THIRD_PARTY_NOTICES.md`, unpacked alongside it).
 
 ## Duration Guard
 

@@ -1,7 +1,8 @@
 """Реплики с голосами: метки ♂/♀ из утилиты разметки или чередование.
 
-Метки ставятся в начало строки; Demagog-RS их не трогает, поэтому текст
-проходит предобработку до разбиения на куски.
+Метки ставятся перед репликой; Demagog-RS их не трогает, но склеивает пустые
+строки, поэтому искать метку надо в любом месте потока, а не только в начале
+строки.
 """
 import re
 
@@ -34,18 +35,19 @@ def split_voiced(text: str, limit: int, base_voice: str, *,
     limit = max(200, int(limit))
     other = "F1" if base_voice == "M1" else "M1"
     segments: list[tuple[str | None, str]] = []
-    for para in re.split(r"\n\s*\n", text.strip()):
-        for raw in para.splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            mark = None
-            if line.startswith(MALE):
-                mark, line = "M1", line[1:].strip()
-            elif line.startswith(FEMALE):
-                mark, line = "F1", line[1:].strip()
-            for piece in _split_long(line, limit):
-                segments.append((mark, piece))
+    # разрезаем по символу метки до разбиения на предложения: после Demagog
+    # пустые строки исчезают и метка может оказаться в середине потока
+    for piece in re.split(r"(?=[♂♀])", text.strip()):
+        mark = None
+        if piece[:1] in (MALE, FEMALE):
+            mark = "M1" if piece[0] == MALE else "F1"
+            piece = piece[1:].strip()
+        for para in re.split(r"\n\s*\n", piece):
+            for raw in para.splitlines():
+                line = raw.strip()
+                if line:
+                    for part in _split_long(line, limit):
+                        segments.append((mark, part))
 
     parts: list[tuple[str, str]] = []
     cur_voice, cur = base_voice, ""
@@ -58,7 +60,7 @@ def split_voiced(text: str, limit: int, base_voice: str, *,
             next_voice = other if next_voice == base_voice else base_voice
         else:
             voice = base_voice
-            if not mark and alternate:
+            if alternate:
                 next_voice = base_voice
         if cur and (voice != cur_voice or len(cur) + len(line) + 2 > limit):
             parts.append((cur_voice, cur))

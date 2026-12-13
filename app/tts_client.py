@@ -19,6 +19,8 @@ if FROZEN:
     os.environ["PATH"] = str(BUNDLE_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 _QUOTED = re.compile(r"'([^']+)'")
+# ffmpeg — консольная программа: без флага из windowed-сборки прыгает чёрное окно
+_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
 def _replace_word(text: str, bare: str, replacement: str) -> str:
@@ -238,4 +240,4 @@ def to_mp3(wav: Path, mp3: Path, mode: str = "cbr", kbps: int = 128, vbr_q: int 
     else:
         cmd += ["-codec:a", "libmp3lame", "-b:a", f"{kbps}k"]
     cmd.append(str(mp3))
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, creationflags=_NO_WINDOW)

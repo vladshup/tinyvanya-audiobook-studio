@@ -100,7 +100,8 @@ def preview(body: PreviewIn):
     out = []
     for f in files:
         try:
-            chapters = parse_book(f, preprocess=body.demagog)
+            # предпросмотру нужны только счётчики — Demagog здесь не нужен
+            chapters = parse_book(f)
             out.append({"file": f.name, "chapters": len(chapters),
                         "chars": sum(len(c["text"]) for c in chapters),
                         "first": chapters[0]["title"] if chapters else ""})

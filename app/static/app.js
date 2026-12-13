@@ -184,8 +184,7 @@ async function pickFolder(target) {
 
 async function preview() {
   const r = await fetch('/api/preview', { method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ input_dir: $('input_dir').value.trim(),
-      demagog: $('demagog').value === '1' }) });
+    body: JSON.stringify({ input_dir: $('input_dir').value.trim() }) });
   const j = await r.json();
   const box = $('preview');
   if (!j.files || !j.files.length) { box.innerHTML = `<div class="hint">${t('no_files')}</div>`; return; }

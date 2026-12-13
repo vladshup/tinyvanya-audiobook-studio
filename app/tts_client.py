@@ -19,6 +19,13 @@ if FROZEN:
     os.environ["PATH"] = str(BUNDLE_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 _QUOTED = re.compile(r"'([^']+)'")
+_voice_model_mode = "single"
+
+
+def set_voice_model_mode(mode: str) -> None:
+    """Одна сессия с voice=M1/F1 или две сессии m1.onnx/f1.onnx."""
+    global _voice_model_mode
+    _voice_model_mode = "two" if mode == "two" else "single"
 
 
 def _replace_word(text: str, bare: str, replacement: str) -> str:
@@ -180,14 +187,16 @@ class VoiceEngine:
     def speak(self, text: str, voice: str, threads: int,
               speed: float, pitch_shift: float, pitch_range: float,
               device: str = "CPU", duration_guard: bool = True,
-              particle_to: bool = False) -> np.ndarray:
+              particle_to: bool = False, speak_voice: str | None = None) -> np.ndarray:
         """Возвращает float32-массив; модель сама режет слишком длинные фразы."""
         self.last_warning = None
         warnings = []
+        target_voice = speak_voice or voice
+        model_voice = target_voice if _voice_model_mode == "two" else voice
         current = normalize_chunk_stress(text)
         with self._lock:
             speech, _, fallback, guard_warning = self._load(
-                voice, threads, device, duration_guard, particle_to)
+                model_voice, threads, device, duration_guard, particle_to)
             if fallback:
                 warnings.append(fallback)
             if guard_warning:
@@ -196,9 +205,9 @@ class VoiceEngine:
             def synthesize(value):
                 if self.guard_active:
                     return dg.speak_guarded(
-                        speech, value, voice=voice, speed=speed,
+                        speech, value, voice=target_voice, speed=speed,
                         pitch_shift=pitch_shift, pitch_range=pitch_range)
-                return speech.speak(value, voice=voice, speed=speed,
+                return speech.speak(value, voice=target_voice, speed=speed,
                                     pitch_shift=pitch_shift, pitch_range=pitch_range)
 
             # В куске может быть несколько неподдержанных меток: снимаем их

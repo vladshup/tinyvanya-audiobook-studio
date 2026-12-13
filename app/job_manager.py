@@ -9,9 +9,11 @@ from pathlib import Path
 import numpy as np
 
 from book_parser import discover, parse_book
+from dialogues import split_voiced
 from config import DEFAULTS
 from pronunciation import autofill_dictionary, extract_candidates
-from tts_client import available_providers, engine, to_mp3, write_wav
+from tts_client import (available_providers, engine, set_voice_model_mode,
+                        to_mp3, write_wav)
 
 INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -122,6 +124,9 @@ class JobManager:
         tmp = Path(tempfile.mkdtemp(prefix="tinyvanya_tts_"))
         try:
             voice = cfg.get("voice", DEFAULTS["voice"])
+            dialog_voices = bool(cfg.get("dialog_voices", DEFAULTS["dialog_voices"]))
+            alternate_dialog = bool(cfg.get("alternate_dialog", DEFAULTS["alternate_dialog"]))
+            set_voice_model_mode(cfg.get("voice_mode", DEFAULTS["voice_mode"]))
             threads = int(cfg.get("threads", DEFAULTS["threads"]))
             device = str(cfg.get("device", DEFAULTS["device"])).upper()
             if device == "GPU" and "CUDAExecutionProvider" not in available_providers():
@@ -149,7 +154,14 @@ class JobManager:
                     self._log(f"словарь пополнен: {added} слов(а)")
             total = sum(len(cs) for _, cs in books)
             chunk_chars = int(cfg.get("chunk_chars") or DEFAULTS["chunk_chars"])
-            chunks_total = sum(len(split_for_tts(ch["text"], chunk_chars))
+
+            def make_parts(text):
+                if dialog_voices:
+                    return split_voiced(text, chunk_chars, voice,
+                                        alternate=alternate_dialog)
+                return [(voice, p) for p in split_for_tts(text, chunk_chars)]
+
+            chunks_total = sum(len(make_parts(ch["text"]))
                                for _, cs in books for ch in cs)
             with self._lock:
                 self.state["total"] = total
@@ -173,7 +185,7 @@ class JobManager:
                     with self._lock:
                         self.state.update(index=n, chapter=title[:80])
                     mp3 = book_out / f"{ci:03d}_{safe_name(title)}.mp3"
-                    parts = split_for_tts(ch["text"], chunk_chars)
+                    parts = make_parts(ch["text"])
                     if cfg.get("skip_existing") and mp3.exists() and mp3.stat().st_size > 1000:
                         with self._lock:
                             self.state["skipped"] += 1
@@ -184,7 +196,7 @@ class JobManager:
 
                     pieces = []
                     t0 = time.time()
-                    for j, part in enumerate(parts, 1):
+                    for j, (part_voice, part) in enumerate(parts, 1):
                         if self._cancel.is_set():
                             break
                         try:
@@ -196,6 +208,7 @@ class JobManager:
                                 device=device,
                                 duration_guard=bool(cfg.get("duration_guard", DEFAULTS["duration_guard"])),
                                 particle_to=bool(cfg.get("particle_to", DEFAULTS["particle_to"])),
+                                speak_voice=part_voice,
                             )
                         except Exception as e:
                             # Пустые фрагменты (одни знаки препинания) просто пропускаем.
@@ -240,5 +253,6 @@ class JobManager:
                 self.state["status"] = "error"
             self._log(f"ОШИБКА: {e}")
         finally:
+            set_voice_model_mode("single")
             for f in tmp.glob("*.wav"):
                 f.unlink(missing_ok=True)

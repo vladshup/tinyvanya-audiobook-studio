@@ -32,6 +32,9 @@ class JobIn(BaseModel):
     particle_to: bool = DEFAULTS["particle_to"]
     autofill_dict: bool = DEFAULTS["autofill_dict"]
     demagog: bool = DEFAULTS["demagog"]
+    dialog_voices: bool = DEFAULTS["dialog_voices"]
+    alternate_dialog: bool = DEFAULTS["alternate_dialog"]
+    voice_mode: str = DEFAULTS["voice_mode"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]

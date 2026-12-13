@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice markup · разметка реплик</title>
+  <style>
+    body { margin: 0; background: #12151a; color: #e6e9ee; font: 14px/1.5 Segoe UI, sans-serif; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .hint { color: #99a3b3; margin: 0 0 18px; }
+    .card { background: #1b2028; border: 1px solid #2b323d; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
+    label { display: block; color: #99a3b3; font-size: 12px; margin-bottom: 4px; }
+    input, textarea { width: 100%; box-sizing: border-box; background: #10141a; color: #e6e9ee;
+      border: 1px solid #313a47; border-radius: 6px; padding: 8px; font: inherit; }
+    textarea { min-height: 220px; resize: vertical; }
+    .grow { flex: 1 1 320px; }
+    .small { width: 210px; }
+    button { background: #2f6fed; color: white; border: 0; border-radius: 6px; padding: 9px 16px;
+      cursor: pointer; font: inherit; }
+    button:disabled { opacity: .5; cursor: default; }
+    button.ghost { background: #2b323d; margin-left: 8px; }
+    pre { white-space: pre-wrap; background: #10141a; border: 1px solid #2b323d; border-radius: 6px;
+      padding: 10px; color: #99a3b3; min-height: 40px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Разметка реплик: ♂ = M1, ♀ = F1</h1>
+  <p class="hint">Нужен запущенный llama.cpp-сервер с OpenAI-совместимым API. Ремарки [ ... ] отбрасываются. Метки ♂/♀ понимает основная программа.</p>
+  <div class="card">
+    <div class="row">
+      <div class="grow"><label for="endpoint">Endpoint</label><input id="endpoint"></div>
+      <div class="grow"><label for="model">Модель</label><input id="model"></div>
+      <div class="small"><label for="chunk_chars">Символов в куске</label><input id="chunk_chars" type="number"></div>
+    </div>
+    <div class="row">
+      <div class="grow"><label for="file">Книга (.txt или .fb2, только текст)</label><input id="file" type="file"></div>
+    </div>
+    <label for="source">Текст</label>
+    <textarea id="source" placeholder="Вставьте текст или загрузите файл"></textarea>
+    <div class="row" style="margin-top: 12px">
+      <button id="run">Разметить</button>
+      <button id="download" class="ghost" disabled>Скачать TXT</button>
+      <button id="download_json" class="ghost" disabled>Скачать JSON</button>
+    </div>
+  </div>
+  <div class="card">
+    <label>Результат</label>
+    <textarea id="result" readonly></textarea>
+    <label style="margin-top:12px">Журнал</label>
+    <pre id="log"></pre>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

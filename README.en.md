@@ -74,6 +74,9 @@ Environment variables:
 | `-то` correction | off | replaces unstressed `t_ʌ` with `t_ə`; `dic.txt` entries take priority |
 | `dic.txt` auto-fill | on | appends unknown hyphenated words to the dictionary before narration; can be turned off |
 | Demagog-RS preprocessing | on | numbers and dates as words, ё-ification, homographs, stress; can be turned off |
+| Two-voice dialogues | on | `♂` (M1) and `♀` (F1) at the start of a line; unmarked text uses the selected voice |
+| Alternate unmarked replies | off | quoted / dash replies alternate voices when no markers are present |
+| Voice model mode | one model | `voice=M1/F1` fed to one session; «two models» is for timbre comparison |
 | Speed | 1.0 | the trained tempo; judged more natural by listening |
 | Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
@@ -112,6 +115,14 @@ Before every job the app **automatically appends** words with the postfixes `-т
 Enabled by default. Before chunking, the text goes through the [Demagog-RS](https://github.com/neverbusher/Demagog-RS) 0.1.16 CPU CLI with the full set of 33 dictionaries (numbers and dates as words, ё-ification, homographs, contextual stress, names, toponyms, hard «э» and Latin transliteration). The 27 MB archive with the dictionaries is bundled into the exe and unpacked into `%LOCALAPPDATA%\TinyVanya\demagog-rs\` on first use; no internet is needed. Building from source without `vendor\demagog-rs\` downloads the archive from GitHub once. If the CLI is unavailable, narration continues with the original text and a warning in the log.
 
 Number/date service tags (`<двадцать пять::form>`) are stripped before synthesis — only the stressed word reaches the audio. Demagog-RS code is MIT; the bundled dictionaries belong to their authors (see `THIRD_PARTY_NOTICES.md`, unpacked alongside it).
+
+## Two-voice dialogues
+
+tiny-vanya has both M1 and F1 — the `voice` input of the ONNX graph, no retraining needed. Put `♂` (male) or `♀` (female) at the start of a reply; the app strips the marker and renders that chunk with the matching voice. Demagog-RS leaves these symbols intact. Without markers everything uses the selected voice; with «Alternate unmarked replies» on, quoted and dash-prefixed replies switch between M1/F1 (a rough fallback).
+
+By default only **one** ONNX session is loaded and the voice changes per input — no extra 150 MB and no second Duration Guard cache. The «two models» mode (`m1.onnx` / `f1.onnx`) gives a slightly different F1 timbre but needs two sessions; it is kept for listening comparison.
+
+Replies are marked by a separate utility, [tools/voice_markup](tools/voice_markup/README.md), with its own HTML GUI: it calls a local llama.cpp server, returns text with `♂`/`♀` markers and verifies that the text was not rewritten. It is not bundled into the exe and is optional.
 
 ## Duration Guard
 

@@ -21,6 +21,11 @@ const I18N = {
     particle_to: 'Коррекция частицы -то (t_ʌ → t_ə)',
     autofill_dict: 'Автодополнение словаря dic.txt',
     demagog: 'Предобработка Demagog-RS (ударения, числа, ё)',
+    dialog_voices: 'Диалоги на два голоса (метки ♂/♀)',
+    alternate_dialog: 'Чередовать реплики без меток',
+    voice_mode: 'Режим загрузки голосов',
+    voice_mode_single: 'одна модель',
+    voice_mode_two: 'две модели',
     pauses_hint: 'Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.',
     sec_speech: '4. Параметры речи', speed: 'Скорость', pitch_shift: 'Сдвиг тона',
     pitch_range: 'Размах тона',
@@ -50,6 +55,11 @@ const I18N = {
     particle_to: 'Fix the -то particle (t_ʌ → t_ə)',
     autofill_dict: 'Auto-fill dic.txt dictionary',
     demagog: 'Demagog-RS preprocessing (stress, numbers, ё)',
+    dialog_voices: 'Two-voice dialogues (♂/♀ markers)',
+    alternate_dialog: 'Alternate unmarked replies',
+    voice_mode: 'Voice model mode',
+    voice_mode_single: 'one model',
+    voice_mode_two: 'two models',
     pauses_hint: 'Duration Guard patches the ONNX graph and removes abnormal pauses without changing phonemes or stress. Enabled by default; -то correction is off by default — dic.txt entries take priority.',
     sec_speech: '4. Speech settings', speed: 'Speed', pitch_shift: 'Pitch shift',
     pitch_range: 'Pitch range',
@@ -96,7 +106,8 @@ function restoreState(saved) {
     const el = $(k);
     if (!el) continue;
     if (k === 'skip_existing' || k === 'duration_guard' || k === 'particle_to'
-        || k === 'autofill_dict' || k === 'demagog') { el.value = v ? '1' : '0'; continue; }
+        || k === 'autofill_dict' || k === 'demagog'
+        || k === 'dialog_voices' || k === 'alternate_dialog') { el.value = v ? '1' : '0'; continue; }
     if (el.tagName === 'SELECT') {
       if ([...el.options].some(o => o.value === v)) el.value = v;
     } else {
@@ -145,6 +156,9 @@ function collect() {
     particle_to: $('particle_to').value === '1',
     autofill_dict: $('autofill_dict').value === '1',
     demagog: $('demagog').value === '1',
+    dialog_voices: $('dialog_voices').value === '1',
+    alternate_dialog: $('alternate_dialog').value === '1',
+    voice_mode: $('voice_mode').value,
     input_dir: $('input_dir').value.trim(),
     output_dir: $('output_dir').value.trim(),
     threads: Number($('threads').value),

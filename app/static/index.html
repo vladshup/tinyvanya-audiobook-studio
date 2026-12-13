@@ -86,6 +86,18 @@
         <label data-i18n="demagog">Предобработка Demagog-RS (ударения, числа, ё)</label>
         <select id="demagog"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
       </div>
+      <div class="field">
+        <label data-i18n="dialog_voices">Диалоги на два голоса (метки ♂/♀)</label>
+        <select id="dialog_voices"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
+      </div>
+      <div class="field">
+        <label data-i18n="alternate_dialog">Чередовать реплики без меток</label>
+        <select id="alternate_dialog"><option value="1" data-i18n="yes">да</option><option value="0" data-i18n="no">нет</option></select>
+      </div>
+      <div class="field">
+        <label data-i18n="voice_mode">Режим загрузки голосов</label>
+        <select id="voice_mode"><option value="single" data-i18n="voice_mode_single">одна модель</option><option value="two" data-i18n="voice_mode_two">две модели</option></select>
+      </div>
     </div>
     <p class="hint" data-i18n="pauses_hint">Duration Guard патчит ONNX-граф и убирает аномальные паузы, не меняя фонемы и ударения. По умолчанию включён; коррекция -то по умолчанию выключена — записи из dic.txt имеют приоритет.</p>
   </section>

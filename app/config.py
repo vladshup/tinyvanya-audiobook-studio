@@ -44,7 +44,6 @@ DEFAULTS = {
     "demagog": True,
     "dialog_voices": True,
     "alternate_dialog": False,
-    "voice_mode": "single",
     "threads": 4,
     "speed": 1.0,
     "pitch_shift": 0.0,

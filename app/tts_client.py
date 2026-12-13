@@ -19,13 +19,6 @@ if FROZEN:
     os.environ["PATH"] = str(BUNDLE_DIR) + os.pathsep + os.environ.get("PATH", "")
 
 _QUOTED = re.compile(r"'([^']+)'")
-_voice_model_mode = "single"
-
-
-def set_voice_model_mode(mode: str) -> None:
-    """Одна сессия с voice=M1/F1 или две сессии m1.onnx/f1.onnx."""
-    global _voice_model_mode
-    _voice_model_mode = "two" if mode == "two" else "single"
 
 
 def _replace_word(text: str, bare: str, replacement: str) -> str:
@@ -192,11 +185,10 @@ class VoiceEngine:
         self.last_warning = None
         warnings = []
         target_voice = speak_voice or voice
-        model_voice = target_voice if _voice_model_mode == "two" else voice
         current = normalize_chunk_stress(text)
         with self._lock:
             speech, _, fallback, guard_warning = self._load(
-                model_voice, threads, device, duration_guard, particle_to)
+                voice, threads, device, duration_guard, particle_to)
             if fallback:
                 warnings.append(fallback)
             if guard_warning:

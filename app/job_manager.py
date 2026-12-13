@@ -12,8 +12,7 @@ from book_parser import discover, parse_book
 from dialogues import split_voiced
 from config import DEFAULTS
 from pronunciation import autofill_dictionary, extract_candidates
-from tts_client import (available_providers, engine, set_voice_model_mode,
-                        to_mp3, write_wav)
+from tts_client import available_providers, engine, to_mp3, write_wav
 
 INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -126,7 +125,6 @@ class JobManager:
             voice = cfg.get("voice", DEFAULTS["voice"])
             dialog_voices = bool(cfg.get("dialog_voices", DEFAULTS["dialog_voices"]))
             alternate_dialog = bool(cfg.get("alternate_dialog", DEFAULTS["alternate_dialog"]))
-            set_voice_model_mode(cfg.get("voice_mode", DEFAULTS["voice_mode"]))
             threads = int(cfg.get("threads", DEFAULTS["threads"]))
             device = str(cfg.get("device", DEFAULTS["device"])).upper()
             if device == "GPU" and "CUDAExecutionProvider" not in available_providers():
@@ -253,6 +251,5 @@ class JobManager:
                 self.state["status"] = "error"
             self._log(f"ОШИБКА: {e}")
         finally:
-            set_voice_model_mode("single")
             for f in tmp.glob("*.wav"):
                 f.unlink(missing_ok=True)

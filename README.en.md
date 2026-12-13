@@ -76,7 +76,6 @@ Environment variables:
 | Demagog-RS preprocessing | on | numbers and dates as words, ё-ification, homographs, stress; can be turned off |
 | Two-voice dialogues | on | `♂` (M1) and `♀` (F1) at the start of a line; unmarked text uses the selected voice |
 | Alternate unmarked replies | off | quoted / dash replies alternate voices when no markers are present |
-| Voice model mode | one model | `voice=M1/F1` fed to one session; «two models» is for timbre comparison |
 | Speed | 1.0 | the trained tempo; judged more natural by listening |
 | Pitch shift | 0.000 | the model's native pitch; judged more natural by listening |
 | Pitch range | 1.0 | as predicted; 0 is a flat tone |
@@ -120,7 +119,7 @@ Number/date service tags (`<двадцать пять::form>`) are stripped befo
 
 tiny-vanya has both M1 and F1 — the `voice` input of the ONNX graph, no retraining needed. Put `♂` (male) or `♀` (female) at the start of a reply; the app strips the marker and renders that chunk with the matching voice. Demagog-RS leaves these symbols intact. Without markers everything uses the selected voice; with «Alternate unmarked replies» on, quoted and dash-prefixed replies switch between M1/F1 (a rough fallback).
 
-By default only **one** ONNX session is loaded and the voice changes per input — no extra 150 MB and no second Duration Guard cache. The «two models» mode (`m1.onnx` / `f1.onnx`) gives a slightly different F1 timbre but needs two sessions; it is kept for listening comparison.
+Only **one** ONNX session is loaded and the voice changes per input — no extra 150 MB and no second Duration Guard cache. The two-session variant (`m1.onnx` / `f1.onnx`) was checked by listening and dropped: no timbre gain.
 
 Replies are marked by a separate utility, [tools/voice_markup](tools/voice_markup/README.md), with its own HTML GUI: it calls a local llama.cpp server, returns text with `♂`/`♀` markers and verifies that the text was not rewritten. It is not bundled into the exe and is optional.
 

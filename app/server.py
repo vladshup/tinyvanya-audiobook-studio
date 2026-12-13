@@ -34,7 +34,6 @@ class JobIn(BaseModel):
     demagog: bool = DEFAULTS["demagog"]
     dialog_voices: bool = DEFAULTS["dialog_voices"]
     alternate_dialog: bool = DEFAULTS["alternate_dialog"]
-    voice_mode: str = DEFAULTS["voice_mode"]
     input_dir: str
     output_dir: str
     threads: int = DEFAULTS["threads"]
